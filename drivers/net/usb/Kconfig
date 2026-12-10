@@ -140,12 +140,18 @@ config USB_USBNET
 	  To compile this driver as a module, choose M here: the
 	  module will be called usbnet.
 
+config USB_LGIT_MULTI_RMNET
+	bool "Multi Rmnet"
+	depends on USB_USBNET
+	help
+		Enable this.
+
 config USB_NET_AX8817X
 	tristate "ASIX AX88xxx Based USB 2.0 Ethernet Adapters"
 	depends on USB_USBNET
 	select CRC32
 	select PHYLIB
-	default y
+	default n
 	help
 	  This option adds support for ASIX AX88xxx based USB 2.0
 	  10/100 Ethernet adapters.
@@ -173,7 +179,7 @@ config USB_NET_AX88179_178A
 	depends on USB_USBNET
 	select CRC32
 	select PHYLIB
-	default y
+	default n 
 	help
 	  This option adds support for ASIX AX88179 based USB 3.0/2.0
 	  to Gigabit Ethernet adapters.
@@ -189,7 +195,7 @@ config USB_NET_AX88179_178A
 config USB_NET_CDCETHER
 	tristate "CDC Ethernet support (smart devices such as cable modems)"
 	depends on USB_USBNET
-	default y
+	default n
 	help
 	  This option supports devices conforming to the Communication Device
 	  Class (CDC) Ethernet Control Model, a specification that's easy to
@@ -466,7 +472,7 @@ config USB_NET_ZAURUS
 	depends on USB_USBNET
 	select USB_NET_CDCETHER
 	select CRC32
-	default y
+	default n
 	help
 	  Choose this option to support the usb networking links used by
 	  Zaurus models like the SL-5000D, SL-5500, SL-5600, A-300, B-500.

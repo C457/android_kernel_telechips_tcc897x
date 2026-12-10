@@ -314,6 +314,26 @@ config USB_G_PRINTER
 	  For more information, see Documentation/usb/gadget_printer.txt
 	  which includes sample code for accessing the device file.
 
+config USB_G_ANDROID
+	tristate "Android Composite Gadget"
+	select USB_LIBCOMPOSITE
+	select USB_F_MASS_STORAGE
+	select SND_PCM
+	select USB_F_NCM
+	select USB_F_MTP
+	select USB_F_FS
+	select USB_F_IAP2
+	select USB_U_ETHER
+	select USB_F_IAP2_EXT_ACC
+	select USB_F_UAC1
+	select USB_F_UAC2
+	help
+	  The Android Composite Gadget supports multiple USB
+	  functions: adb, acm, mass storage, mtp, accessory
+	  and rndis.
+	  Each function can be configured and enabled/disabled
+	  dynamically from userspace through a sysfs interface.
+
 if TTY
 
 config USB_CDC_COMPOSITE

@@ -134,6 +134,11 @@ config I2C_DEBUG_BUS
 	  a problem with I2C support and want to see more of what is going
 	  on.
 
+config I2C_DEBUG_BUS_SYSFS
+	bool "I2C Bus debug sysfs"
+	help
+	  Say Y here if you want to show the I2C bus drivers debug sysfs.
+
 endif # I2C
 
 endmenu

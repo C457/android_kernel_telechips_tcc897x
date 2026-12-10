@@ -817,7 +817,7 @@ void phy_state_machine(struct work_struct *work)
 			break;
 
 		/* If AN is done, we're running */
-		if (err > 0) {
+		if (err >= 0) {
 			phydev->state = PHY_RUNNING;
 			netif_carrier_on(phydev->attached_dev);
 			phydev->adjust_link(phydev->attached_dev);

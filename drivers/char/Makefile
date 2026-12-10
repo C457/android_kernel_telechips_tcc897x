@@ -48,6 +48,19 @@ obj-$(CONFIG_NSC_GPIO)		+= nsc_gpio.o
 obj-$(CONFIG_GPIO_TB0219)	+= tb0219.o
 obj-$(CONFIG_TELCLOCK)		+= tlclk.o
 
+
+obj-$(CONFIG_TCC_WDMA)			+= tcc_wdma.o
+obj-$(CONFIG_TCC_LUT_DRV)		+= tcc_lut.o 
+obj-$(CONFIG_TCC_HW_JPEG_ENC)		+= tcc_jpegenc.o tcc_jpegenc_app.o
+obj-$(CONFIG_TCC_HDMI_DRIVER_V1_4)	+= hdmi_v1_4/
+
+obj-$(CONFIG_TCC_VPU_DRV)	+= vpu/
+
+obj-y				+= tcc_cipher/
+obj-y				+= tcc_otp/
+
+obj-$(CONFIG_TCC_MEM)		+= tcc_mem.o
+
 obj-$(CONFIG_MWAVE)		+= mwave/
 obj-y				+= agp/
 obj-$(CONFIG_PCMCIA)		+= pcmcia/
@@ -62,3 +75,14 @@ js-rtc-y = rtc.o
 
 obj-$(CONFIG_TILE_SROM)		+= tile-srom.o
 obj-$(CONFIG_XILLYBUS)		+= xillybus/
+obj-$(CONFIG_TCC_BT_DEV)	+= tcc_bluetooth.o
+obj-$(CONFIG_TCC_BT_DEV)	+= tcc_bt_dev.o
+
+obj-$(CONFIG_TCC_EARLY_VIEW_CM_CONTROL)	+= tcc_early_view_control/
+obj-$(CONFIG_TCC_CP)		+= tcc_cp.o
+obj-$(CONFIG_TCC_CP)		+= tcc_admem.o
+
+# D-AUdio
+obj-$(CONFIG_DAUDIO_IE)			+= daudio_ie.o daudio_ie_twxxxx.o daudio_ie_tcc.o
+obj-$(CONFIG_DAUDIO)			+= daudio_eng.o
+obj-y += daudio/

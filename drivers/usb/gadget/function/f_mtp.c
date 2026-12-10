@@ -1073,7 +1073,7 @@ static struct miscdevice mtp_device = {
 	.fops = &mtp_fops,
 };
 
-static int mtp_ctrlrequest(struct usb_composite_dev *cdev,
+int mtp_ctrlrequest(struct usb_composite_dev *cdev,
 				const struct usb_ctrlrequest *ctrl)
 {
 	struct mtp_dev *dev = _mtp_dev;
@@ -1170,6 +1170,7 @@ static int mtp_ctrlrequest(struct usb_composite_dev *cdev,
 	}
 	return value;
 }
+EXPORT_SYMBOL_GPL(mtp_ctrlrequest);
 
 static int
 mtp_function_bind(struct usb_configuration *c, struct usb_function *f)
@@ -1322,8 +1323,7 @@ static void mtp_function_disable(struct usb_function *f)
 	VDBG(cdev, "%s disabled\n", dev->function.name);
 }
 
-static __maybe_unused int mtp_bind_config(struct usb_configuration *c,
-					  bool ptp_config)
+int __maybe_unused mtp_bind_config(struct usb_configuration *c, bool ptp_config)
 {
 	struct mtp_dev *dev = _mtp_dev;
 	int ret = 0;
@@ -1358,6 +1358,7 @@ static __maybe_unused int mtp_bind_config(struct usb_configuration *c,
 
 	return usb_add_function(c, &dev->function);
 }
+EXPORT_SYMBOL_GPL(mtp_bind_config);
 
 static int __mtp_setup(struct mtp_instance *fi_mtp)
 {
@@ -1406,10 +1407,11 @@ err1:
 	return ret;
 }
 
-static __maybe_unused int mtp_setup(void)
+int __maybe_unused mtp_setup(void)
 {
 	return __mtp_setup(NULL);
 }
+EXPORT_SYMBOL_GPL(mtp_setup);
 
 static int mtp_setup_configfs(struct mtp_instance *fi_mtp)
 {
@@ -1417,7 +1419,7 @@ static int mtp_setup_configfs(struct mtp_instance *fi_mtp)
 }
 
 
-static void mtp_cleanup(void)
+void mtp_cleanup(void)
 {
 	struct mtp_dev *dev = _mtp_dev;
 
@@ -1429,6 +1431,7 @@ static void mtp_cleanup(void)
 	_mtp_dev = NULL;
 	kfree(dev);
 }
+EXPORT_SYMBOL_GPL(mtp_cleanup);
 
 static struct mtp_instance *to_mtp_instance(struct config_item *item)
 {

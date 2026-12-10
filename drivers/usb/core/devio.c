@@ -990,6 +990,15 @@ static int proc_control(struct usb_dev_state *ps, void __user *arg)
 		goto done;
 	}
 	tmo = ctrl.timeout;
+
+#if defined(CONFIG_DAUDIO_KK)
+	// add to debug log : Andorid Accessory protocol, 2015/03/05
+	if ((ctrl.bRequestType & 0x40) && ((ctrl.bRequest >= 51) && (ctrl.bRequest <= 53)))
+	{
+		printk(KERN_INFO "[%s:%d] request Type (0x%x), Request (%d) \r\n",__func__,__LINE__,ctrl.bRequestType,ctrl.bRequest);
+	}
+#endif
+
 	snoop(&dev->dev, "control urb: bRequestType=%02x "
 		"bRequest=%02x wValue=%04x "
 		"wIndex=%04x wLength=%04x\n",
@@ -1198,11 +1207,10 @@ static int proc_getdriver(struct usb_dev_state *ps, void __user *arg)
 
 static int proc_connectinfo(struct usb_dev_state *ps, void __user *arg)
 {
-	struct usbdevfs_connectinfo ci;
-
-	memset(&ci, 0, sizeof(ci));
-	ci.devnum = ps->dev->devnum;
-	ci.slow = ps->dev->speed == USB_SPEED_LOW;
+	struct usbdevfs_connectinfo ci = {
+		.devnum = ps->dev->devnum,
+		.slow = ps->dev->speed == USB_SPEED_LOW
+	};
 
 	if (copy_to_user(arg, &ci, sizeof(ci)))
 		return -EFAULT;
@@ -1339,6 +1347,15 @@ static int proc_do_submiturb(struct usb_dev_state *ps, struct usbdevfs_urb *uurb
 			ret = -EFAULT;
 			goto error;
 		}
+
+#if defined(CONFIG_DAUDIO_KK)
+		// add to debug log : Andorid Accessory protocol, 2015/04/23
+		if ((dr->bRequestType & 0x40) && ((dr->bRequest >= 51) && (dr->bRequest <= 53)))
+		{
+			printk(KERN_INFO "[%s:%d] request Type (0x%x), Request (%d) \r\n",__func__,__LINE__,dr->bRequestType,dr->bRequest);
+		}
+#endif
+
 		if (uurb->buffer_length < (le16_to_cpup(&dr->wLength) + 8)) {
 			ret = -EINVAL;
 			goto error;
@@ -2174,9 +2191,12 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 	struct inode *inode = file_inode(file);
 	struct usb_device *dev = ps->dev;
 	int ret = -ENOTTY;
+	static unsigned int logprint = 0;
 
-	if (!(file->f_mode & FMODE_WRITE))
+	if (!(file->f_mode & FMODE_WRITE)) {
+		printk(KERN_ERR "[%s:%d] file mode isn't FMODE_WRITE \r\n",__func__,__LINE__);
 		return -EPERM;
+	}
 
 	usb_lock_device(dev);
 
@@ -2216,6 +2236,8 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 		ret = proc_control(ps, p);
 		if (ret >= 0)
 			inode->i_mtime = CURRENT_TIME;
+		else
+			printk(KERN_ERR "[%s:%d] USBDEVFS_CONTROL, ret (%d) \r\n",__func__,__LINE__,ret);
 		break;
 
 	case USBDEVFS_BULK:
@@ -2223,10 +2245,20 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 		ret = proc_bulk(ps, p);
 		if (ret >= 0)
 			inode->i_mtime = CURRENT_TIME;
+		else {
+			if (ret == -EPROTO)
+			{
+				logprint++;
+				/* In case of china bad cables */
+				usb_disable_device(dev,0);
+			}
+			printk(KERN_ERR "[%s:%d] USBDEVFS_BULK, ret (%d) count=%d\r\n",__func__,__LINE__,ret, logprint);
+		}
 		break;
 
 	case USBDEVFS_RESETEP:
 		snoop(&dev->dev, "%s: RESETEP\n", __func__);
+		printk(KERN_INFO "[%s:%d] USBDEVFS_RESETEP \r\n",__func__,__LINE__);
 		ret = proc_resetep(ps, p);
 		if (ret >= 0)
 			inode->i_mtime = CURRENT_TIME;
@@ -2234,11 +2266,13 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 
 	case USBDEVFS_RESET:
 		snoop(&dev->dev, "%s: RESET\n", __func__);
+		printk(KERN_INFO "[%s:%d] USBDEVFS_RESET \r\n",__func__,__LINE__);
 		ret = proc_resetdevice(ps);
 		break;
 
 	case USBDEVFS_CLEAR_HALT:
 		snoop(&dev->dev, "%s: CLEAR_HALT\n", __func__);
+		printk(KERN_INFO "[%s:%d] USBDEVFS_CLEAR_HALT \r\n",__func__,__LINE__);
 		ret = proc_clearhalt(ps, p);
 		if (ret >= 0)
 			inode->i_mtime = CURRENT_TIME;
@@ -2322,6 +2356,7 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 	case USBDEVFS_RELEASEINTERFACE:
 		snoop(&dev->dev, "%s: RELEASEINTERFACE\n", __func__);
 		ret = proc_releaseinterface(ps, p);
+		logprint = 0;
 		break;
 
 	case USBDEVFS_IOCTL:
@@ -2356,6 +2391,7 @@ static long usbdev_do_ioctl(struct file *file, unsigned int cmd,
 	usb_unlock_device(dev);
 	if (ret >= 0)
 		inode->i_atime = CURRENT_TIME;
+
 	return ret;
 }
 

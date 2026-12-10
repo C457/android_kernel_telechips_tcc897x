@@ -19,10 +19,10 @@
 #include <linux/usb/composite.h>
 
 #define UAC2_DEF_PCHMASK 0x3
-#define UAC2_DEF_PSRATE 48000
+#define UAC2_DEF_PSRATE 44100//48000 //changed for iOS10
 #define UAC2_DEF_PSSIZE 2
 #define UAC2_DEF_CCHMASK 0x3
-#define UAC2_DEF_CSRATE 64000
+#define UAC2_DEF_CSRATE 44100 // original value : 64000
 #define UAC2_DEF_CSSIZE 2
 
 struct f_uac2_opts {
@@ -38,5 +38,12 @@ struct f_uac2_opts {
 	struct mutex			lock;
 	int				refcnt;
 };
+
+extern int complete_count;
+extern unsigned int ringbuff_offset;
+extern int capture_pcm;
+extern char dump_path[30];
+extern char* pdump_path;
+
 
 #endif

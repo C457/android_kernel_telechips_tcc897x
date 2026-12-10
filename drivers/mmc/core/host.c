@@ -373,8 +373,11 @@ int mmc_of_parse(struct mmc_host *host)
 					"Failed to request CD GPIO: %d\n",
 					ret);
 			}
-		} else
+		} else {
 			dev_info(host->parent, "Got CD GPIO\n");
+			mmc_gpiod_request_cd_irq(host); // This function should be required to get cd irq number.
+		}
+
 
 		/*
 		 * There are two ways to flag that the CD line is inverted:
@@ -446,6 +449,13 @@ int mmc_of_parse(struct mmc_host *host)
 		host->caps2 |= MMC_CAP2_HS400_1_8V | MMC_CAP2_HS200_1_8V_SDR;
 	if (of_find_property(np, "mmc-hs400-1_2v", &len))
 		host->caps2 |= MMC_CAP2_HS400_1_2V | MMC_CAP2_HS200_1_2V_SDR;
+
+	if (of_property_read_bool(np, "no-sdio"))
+		host->caps2 |= MMC_CAP2_NO_SDIO;
+	if (of_property_read_bool(np, "no-sd"))
+		host->caps2 |= MMC_CAP2_NO_SD;
+	if (of_property_read_bool(np, "no-mmc"))
+		host->caps2 |= MMC_CAP2_NO_MMC;
 
 	host->dsr_req = !of_property_read_u32(np, "dsr", &host->dsr);
 	if (host->dsr_req && (host->dsr & ~0xffff)) {

@@ -420,6 +420,7 @@ struct ohci_hcd {
 #define	OHCI_QUIRK_GLOBAL_SUSPEND	0x800		/* must suspend ports */
 
 	// there are also chip quirks/bugs in init logic
+#define	OHCI_QUIRK_TCC_SUSPEND	0x800			/* suspend/resume */
 
 	unsigned		prev_frame_no;
 	unsigned		wdh_cnt, prev_wdh_cnt;
@@ -685,6 +686,13 @@ static inline u16 ohci_hwPSW(const struct ohci_hcd *ohci,
 }
 
 /*-------------------------------------------------------------------------*/
+
+#if defined(CONFIG_DAUDIO_KK)
+static inline void disable (struct ohci_hcd *ohci)
+{
+	ohci_to_hcd(ohci)->state = HC_STATE_HALT;
+}
+#endif
 
 #define	FI			0x2edf		/* 12000 bits per frame (-1) */
 #define	FSMP(fi)		(0x7fff & ((6 * ((fi) - 210)) / 7))

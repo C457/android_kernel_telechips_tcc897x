@@ -12,4 +12,10 @@ config SWITCH_GPIO
 	help
 	  Say Y here to enable GPIO based switch support.
 
+config SWITCH_GPIO_HDMI
+	tristate "GPIO Swith for HDMI support"
+
+	help
+	  Say Y here to enable GPIO based switch support.
+
 endif # SWITCH

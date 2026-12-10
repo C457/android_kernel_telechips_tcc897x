@@ -271,4 +271,10 @@ static inline struct f_fs_opts *to_f_fs_opts(struct usb_function_instance *fi)
 	return container_of(fi, struct f_fs_opts, func_inst);
 }
 
+extern void functionfs_cleanup(void);
+extern int functionfs_bind_config(struct usb_composite_dev *cdev,
+				   struct usb_configuration *c,
+				   struct ffs_data *ffs);
+extern int functionfs_bind(struct ffs_data *ffs, struct usb_composite_dev *cdev);
+extern void functionfs_unbind(struct ffs_data *ffs);
 #endif /* U_FFS_H */

@@ -155,6 +155,7 @@ void mmc_gpiod_request_cd_irq(struct mmc_host *host)
 	if (irq >= 0 && host->caps & MMC_CAP_NEEDS_POLL)
 		irq = -EINVAL;
 
+#if !defined(CONFIG_ARCH_TCC)
 	if (irq >= 0) {
 		ret = devm_request_threaded_irq(&host->class_dev, irq,
 			NULL, mmc_gpio_cd_irqt,
@@ -163,11 +164,14 @@ void mmc_gpiod_request_cd_irq(struct mmc_host *host)
 		if (ret < 0)
 			irq = ret;
 	}
+#endif
 
 	host->slot.cd_irq = irq;
 
+#if !defined(CONFIG_ARCH_TCC)
 	if (irq < 0)
 		host->caps |= MMC_CAP_NEEDS_POLL;
+#endif
 }
 EXPORT_SYMBOL(mmc_gpiod_request_cd_irq);
 

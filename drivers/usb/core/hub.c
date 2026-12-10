@@ -30,8 +30,16 @@
 #include <asm/uaccess.h>
 #include <asm/byteorder.h>
 
+#ifdef CONFIG_DAUDIO
+#include <linux/io.h>
+#endif
+
 #include "hub.h"
 #include "otg_whitelist.h"
+
+#ifndef CONFIG_USB_ANNOUNCE_NEW_DEVICES
+#define CONFIG_USB_ANNOUNCE_NEW_DEVICES
+#endif
 
 #define USB_VENDOR_GENESYS_LOGIC		0x05e3
 #define HUB_QUIRK_CHECK_PORT_AUTOSUSPEND	0x01
@@ -98,6 +106,26 @@ EXPORT_SYMBOL_GPL(ehci_cf_port_reset_rwsem);
 #define HUB_DEBOUNCE_TIMEOUT	2000
 #define HUB_DEBOUNCE_STEP	  25
 #define HUB_DEBOUNCE_STABLE	 100
+
+#ifdef CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT		/* 017.02.27 */
+static int get_port_dc_level(struct usb_hcd *hcd)
+{
+	if (!hcd->usb_phy || !hcd->usb_phy->get_dc_voltage_level) {
+		printk("[%s:%d]PHY driver is needed\n", __func__, __LINE__);
+		return -1;
+	}
+	return hcd->usb_phy->get_dc_voltage_level(hcd->usb_phy);
+}
+
+static int set_port_dc_level(struct usb_hcd *hcd, int level)
+{
+	if (!hcd->usb_phy || !hcd->usb_phy->set_dc_voltage_level) {
+		printk("[%s:%d]PHY driver is needed\n", __func__, __LINE__);
+		return -1;
+	}
+	return hcd->usb_phy->set_dc_voltage_level(hcd->usb_phy, level);
+}
+#endif /* CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT */
 
 static void hub_release(struct kref *kref);
 static int usb_reset_and_verify_device(struct usb_device *udev);
@@ -1629,13 +1657,73 @@ static void hub_release(struct kref *kref)
 	kfree(hub);
 }
 
+#ifdef CONFIG_DAUDIO
+
+static ssize_t force_hub_port_reset_store(struct device *_dev,
+		struct device_attribute *attr,
+		const char *buf, size_t count)
+{
+	struct usb_device *udev = to_usb_device(_dev);
+
+	printk(KERN_DEBUG "[%s] \r\n",__func__);
+	usb_reset_device(udev);
+	return count;
+}
+
+static ssize_t usbstatus_show(struct device *_dev,
+		struct device_attribute *attr,
+		char *buf)
+{
+	u32 nReg = 0x00;
+
+	printk(KERN_DEBUG "[%s] \r\n",__func__);
+	sprintf(buf, "%d\n",0);
+
+	nReg = readl((void*)tcc_p2v(0x71000420));
+	printk(KERN_DEBUG "0x71000420 (0x%x) \r\n",nReg);
+	if (nReg & 0x01)
+		sprintf(buf, "%d\n",1);
+
+	nReg = readl((void*)tcc_p2v(0x71000430));
+	printk(KERN_DEBUG "0x71000430 (0x%x) \r\n",nReg);
+	if (nReg & 0x01)
+		sprintf(buf, "%d\n",1);
+
+	return strlen(buf);
+}
+
+static DEVICE_ATTR(force_hub_reset, 0664, NULL, force_hub_port_reset_store);
+static DEVICE_ATTR(usbstatus, 0220, usbstatus_show, NULL);
+
+/* Group all the USB bus attributes */
+static struct attribute *force_hub_func_attrs[] = {
+	&dev_attr_force_hub_reset.attr,
+	&dev_attr_usbstatus.attr,
+	NULL,
+};
+
+static struct attribute_group force_hub_func_attr_group = {
+	.name = NULL,	/* we want them in the same directory */
+	.attrs = force_hub_func_attrs,
+};
+
+#endif /* CONFIG_DAUDIO */
+
 static unsigned highspeed_hubs;
+#ifdef CONFIG_DAUDIO
+static unsigned sysfs_force_hub_reset;
+#endif /* CONFIG_DAUDIO */
 
 static void hub_disconnect(struct usb_interface *intf)
 {
 	struct usb_hub *hub = usb_get_intfdata(intf);
 	struct usb_device *hdev = interface_to_usbdev(intf);
 	int port1;
+
+#ifdef CONFIG_DAUDIO
+	if (sysfs_force_hub_reset == 1)
+		sysfs_remove_group(&hdev->dev.kobj, &force_hub_func_attr_group);
+#endif /* CONFIG_DAUDIO */
 
 	/*
 	 * Stop adding new hub events. We do not want to block here and thus
@@ -1680,9 +1768,19 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	struct usb_endpoint_descriptor *endpoint;
 	struct usb_device *hdev;
 	struct usb_hub *hub;
+	int err;
 
 	desc = intf->cur_altsetting;
 	hdev = interface_to_usbdev(intf);
+
+#ifdef CONFIG_DAUDIO
+	sysfs_force_hub_reset = 0;
+	err = sysfs_create_group(&hdev->dev.kobj, &force_hub_func_attr_group);
+	if (err < 0)
+		pr_warn("cannot create force hub reset group %d\n", err);
+	else
+		sysfs_force_hub_reset = 1;
+#endif /* CONFIG_DAUDIO */
 
 	/*
 	 * Set default autosuspend delay as 0 to speedup bus suspend,
@@ -1725,6 +1823,7 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 		pm_runtime_set_autosuspend_delay(&hdev->dev, 0);
 #endif
 
+#if 0 // in order to prevent autosuspend
 	/*
 	 * Hubs have proper suspend/resume support, except for root hubs
 	 * where the controller driver doesn't have bus_suspend and
@@ -1738,6 +1837,7 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 		if (drv->bus_suspend && drv->bus_resume)
 			usb_enable_autosuspend(hdev);
 	}
+#endif
 
 	if (hdev->level == MAX_TOPO_LEVEL) {
 		dev_err(&intf->dev,
@@ -2108,6 +2208,7 @@ void usb_disconnect(struct usb_device **pdev)
 	struct usb_device *udev = *pdev;
 	struct usb_hub *hub = NULL;
 	int port1 = 1;
+	struct kobject *tmp_kobj;
 
 	/* mark the device as inactive, so any further urb submissions for
 	 * this device (and any of its children) will fail immediately.
@@ -2158,6 +2259,16 @@ void usb_disconnect(struct usb_device **pdev)
 	 * for de-configuring the device and invoking the remove-device
 	 * notifier chain (used by usbfs and possibly others).
 	 */
+
+	 //2018.08.13 patch for kernel panic while usb is disconnected. 
+	if(likely((unsigned long)(kobject_name(&udev->dev.kobj)) < PAGE_OFFSET))
+	{
+		printk("%s:%d ######### wrong addr(0x%x) (#########\n", __func__, __LINE__, (unsigned int)kobject_name(&udev->dev.kobj));
+		tmp_kobj = &udev->dev.kobj;
+		tmp_kobj->name = NULL;		
+		kobject_set_name(&udev->dev.kobj, "%s", "1-1");
+	}
+
 	device_del(&udev->dev);
 
 	/* Free the device number and delete the parent's children[]
@@ -2173,9 +2284,24 @@ void usb_disconnect(struct usb_device **pdev)
 	if (port_dev && test_and_clear_bit(port1, hub->child_usage_bits))
 		pm_runtime_put(&port_dev->dev);
 
+#if defined (CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT)                                                 
+       {                                                                                         
+               struct usb_hcd *hcd = bus_to_hcd(udev->bus);                                      
+               printk("\x1b[1;39m[%s:%d](1)HCD pointer = %p\x1b[0m\n", __func__, __LINE__,hcd);  
+               set_port_dc_level(hcd, CONFIG_USB_HS_DC_VOLTAGE_LEVEL);                           
+       }                                                                                         
+#endif  
 	hub_free_dev(udev);
 
 	put_device(&udev->dev);
+
+#if defined (CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT)
+	{
+		struct usb_hcd *hcd = bus_to_hcd(udev->bus);
+		printk("\x1b[1;39m[%s:%d](2)HCD pointer = %p\x1b[0m\n", __func__, __LINE__,hcd);  
+		//set_port_dc_level(hcd, CONFIG_USB_HS_DC_VOLTAGE_LEVEL);
+	}
+#endif
 }
 
 #ifdef CONFIG_USB_ANNOUNCE_NEW_DEVICES
@@ -2250,7 +2376,7 @@ static int usb_enumerate_device_otg(struct usb_device *udev)
 					USB_REQ_SET_FEATURE, 0,
 					bus->b_hnp_enable
 						? USB_DEVICE_B_HNP_ENABLE
-						: USB_DEVICE_A_ALT_HNP_SUPPORT,
+						: USB_DEVICE_A_HNP_SUPPORT,//USB_DEVICE_A_ALT_HNP_SUPPORT,
 					0, NULL, 0, USB_CTRL_SET_TIMEOUT);
 				if (err < 0) {
 					/* OTG MESSAGE: report errors here,
@@ -2259,6 +2385,7 @@ static int usb_enumerate_device_otg(struct usb_device *udev)
 					dev_info(&udev->dev,
 						"can't set HNP mode: %d\n",
 						err);
+
 					bus->b_hnp_enable = 0;
 				}
 			}
@@ -2576,7 +2703,11 @@ static unsigned hub_is_wusb(struct usb_hub *hub)
 }
 
 
+#ifdef CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT		/* 017.03.13 */
+#define PORT_RESET_TRIES	1
+#else
 #define PORT_RESET_TRIES	5
+#endif /* CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT */
 #define SET_ADDRESS_TRIES	2
 #define GET_DESCRIPTOR_TRIES	2
 #define SET_CONFIG_TRIES	(2 * (use_both_schemes + 1))
@@ -2796,7 +2927,9 @@ static int hub_port_reset(struct usb_hub *hub, int port1,
 		delay = HUB_LONG_RESET_TIME;
 	}
 
+#ifndef CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT		/* 017.03.13 */
 	dev_err(&port_dev->dev, "Cannot enable. Maybe the USB cable is bad?\n");
+#endif /* CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT */
 
 done:
 	if (status == 0) {
@@ -4776,6 +4909,32 @@ static void hub_port_connect(struct usb_hub *hub, int port1, u16 portstatus,
 		usb_lock_port(port_dev);
 		status = hub_port_init(hub, udev, port1, i);
 		usb_unlock_port(port_dev);
+#if defined (CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT)
+		{
+			int dclevel = get_port_dc_level(hcd);
+
+			if(status < 0) {
+				dev_dbg(&udev->dev, "\x1b[1;34m[%s:%d]port init fail:dc level=0x%x\x1b[0m\n", __func__, __LINE__,dclevel);
+				if(dclevel > CONFIG_MIN_DC_VOLTAGE_LEVEL) {
+					if(!set_port_dc_level(hcd, dclevel-1))
+						status = 0;
+				} else {
+					dev_dbg(&udev->dev, "\x1b[1;33mreset the hs dc voltage level\x1b[0m\n");
+					goto loop_disable;
+				}
+
+				i--;
+				goto loop;
+			}
+
+			/* Setting the stable HS DC voltage level */
+			if((dclevel > CONFIG_MIN_DC_VOLTAGE_LEVEL)) {          //If it has failed to record
+				/* If current HS DC votage level is minmum level, You should keep the current setting. */
+				set_port_dc_level(hcd, dclevel-1);
+				dev_dbg(&udev->dev, "\x1b[1;33mset the stable hs dc voltage level(margin=1)\x1b[0m\n");
+			}
+		}
+#endif /* CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT */
 		if (status < 0)
 			goto loop;
 
@@ -4862,7 +5021,6 @@ static void hub_port_connect(struct usb_hub *hub, int port1, u16 portstatus,
 		status = hub_power_remaining(hub);
 		if (status)
 			dev_dbg(hub->intfdev, "%dmA power budget left\n", status);
-
 		return;
 
 loop_disable:
@@ -4872,8 +5030,12 @@ loop:
 		release_devnum(udev);
 		hub_free_dev(udev);
 		usb_put_dev(udev);
-		if ((status == -ENOTCONN) || (status == -ENOTSUPP))
+		if ((status == -ENOTCONN) || (status == -ENOTSUPP)) {
+#if defined (CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT)
+			set_port_dc_level( hcd, CONFIG_USB_HS_DC_VOLTAGE_LEVEL);
+#endif
 			break;
+		}
 
 		/* When halfway through our retry count, power-cycle the port */
 		if (i == (SET_CONFIG_TRIES / 2) - 1) {
@@ -5583,7 +5745,11 @@ int usb_reset_device(struct usb_device *udev)
 	if (!udev->parent) {
 		/* this requires hcd-specific logic; see ohci_restart() */
 		dev_dbg(&udev->dev, "%s for root hub!\n", __func__);
+#ifdef CONFIG_DAUDIO
+		hub = usb_hub_to_struct_hub(udev);
+#else
 		return -EISDIR;
+#endif /* CONFIG_DAUDIO */
 	}
 
 	port_dev = hub->ports[udev->portnum - 1];
@@ -5621,9 +5787,19 @@ int usb_reset_device(struct usb_device *udev)
 		}
 	}
 
+#ifdef CONFIG_DAUDIO
+	if (udev->parent)
+		usb_lock_port(port_dev);
+#else
 	usb_lock_port(port_dev);
+#endif /* CONFIG_DAUDIO */
 	ret = usb_reset_and_verify_device(udev);
+#ifdef CONFIG_DAUDIO
+	if (udev->parent)
+		usb_unlock_port(port_dev);
+#else
 	usb_unlock_port(port_dev);
+#endif /* CONFIG_DAUDIO */
 
 	if (config) {
 		for (i = config->desc.bNumInterfaces - 1; i >= 0; --i) {

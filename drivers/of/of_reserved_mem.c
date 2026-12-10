@@ -21,7 +21,7 @@
 #include <linux/sizes.h>
 #include <linux/of_reserved_mem.h>
 
-#define MAX_RESERVED_REGIONS	16
+#define MAX_RESERVED_REGIONS	64
 static struct reserved_mem reserved_mem[MAX_RESERVED_REGIONS];
 static int reserved_mem_count;
 

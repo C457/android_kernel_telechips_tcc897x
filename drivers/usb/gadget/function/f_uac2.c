@@ -23,7 +23,7 @@
 #include "u_uac2.h"
 
 /* Keep everyone on toes */
-#define USB_XFERS	2
+#define USB_XFERS	8
 
 /*
  * The driver implements a simple UAC_2 topology.
@@ -53,6 +53,8 @@
 #define CLSTR_CTRL	6
 #define UNFLW_CTRL	8
 #define OVFLW_CTRL	10
+
+#define TCC_UAC2_WQ
 
 const char *uac2_name = "snd_uac2";
 
@@ -101,6 +103,12 @@ struct snd_uac2_chip {
 	unsigned int p_pktsize;
 	unsigned int p_pktsize_residue;
 	unsigned int p_framesize;
+	
+#ifdef TCC_UAC2_WQ
+   struct work_struct work;
+   unsigned intf;
+   unsigned alt;
+#endif
 };
 
 #define BUFF_SIZE_MAX	(PAGE_SIZE * 16)
@@ -199,6 +207,7 @@ agdev_iso_complete(struct usb_ep *ep, struct usb_request *req)
 		goto exit;
 
 	spin_lock_irqsave(&prm->lock, flags);
+
 
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
 		/*
@@ -441,6 +450,24 @@ static struct snd_pcm_ops uac2_pcm_ops = {
 	.prepare = uac2_pcm_null,
 };
 
+#ifdef TCC_UAC2_WQ
+static void uac2_work(struct work_struct *data)
+{
+   struct snd_uac2_chip *uac2 = container_of(data, struct snd_uac2_chip, work);
+   char *set_alt0[2] = { "UAC2_ALT=ALT0", NULL };
+   char *set_alt1[2] = { "UAC2_ALT=ALT1", NULL };
+   char **uevent_envp = NULL;
+
+   if(uac2->alt == 0)
+       uevent_envp = set_alt0;
+   else
+       uevent_envp = set_alt1;
+
+   kobject_uevent_env(&uac2->pdev.dev.kobj, KOBJ_CHANGE, uevent_envp);
+   printk("%s: sent uevent %s\n", __func__, uevent_envp[0]);
+}
+#endif
+
 static int snd_uac2_probe(struct platform_device *pdev)
 {
 	struct snd_uac2_chip *uac2 = pdev_to_uac2(pdev);
@@ -451,6 +478,9 @@ static int snd_uac2_probe(struct platform_device *pdev)
 	int err;
 	int p_chmask, c_chmask;
 
+#ifdef TCC_UAC2_WQ
+	INIT_WORK(&uac2->work, uac2_work);
+#endif
 	audio_dev = uac2_to_agdev(uac2);
 	opts = container_of(audio_dev->func.fi, struct f_uac2_opts, func_inst);
 	p_chmask = opts->p_chmask;
@@ -505,7 +535,12 @@ snd_fail:
 static int snd_uac2_remove(struct platform_device *pdev)
 {
 	struct snd_card *card = platform_get_drvdata(pdev);
+#ifdef TCC_UAC2_WQ
+    struct snd_uac2_chip *uac2 = pdev_to_uac2(pdev);
+   cancel_work_sync(&uac2->work);
+#endif
 
+   platform_set_drvdata(pdev, NULL);
 	if (card)
 		return snd_card_free(card);
 
@@ -602,7 +637,7 @@ static struct usb_interface_assoc_descriptor iad_desc = {
 	.bLength = sizeof iad_desc,
 	.bDescriptorType = USB_DT_INTERFACE_ASSOCIATION,
 
-	.bFirstInterface = 0,
+	//.bFirstInterface = 0, // 2018.01.12 [STMS_137991] no sound when connecting iOS 11 iPhone
 	.bInterfaceCount = 3,
 	.bFunctionClass = USB_CLASS_AUDIO,
 	.bFunctionSubClass = UAC2_FUNCTION_SUBCLASS_UNDEFINED,
@@ -963,6 +998,7 @@ free_ep(struct uac2_rtd_params *prm, struct usb_ep *ep)
 			"%s:%d Error!\n", __func__, __LINE__);
 }
 
+#define PRM_MAX_SIZE 1024 // In order to align buffer
 static int
 afunc_bind(struct usb_configuration *cfg, struct usb_function *fn)
 {
@@ -1017,9 +1053,8 @@ afunc_bind(struct usb_configuration *cfg, struct usb_function *fn)
 		dev_err(dev, "%s:%d Error!\n", __func__, __LINE__);
 		return ret;
 	}
-	iad_desc.bFirstInterface = ret;
-
 	std_ac_if_desc.bInterfaceNumber = ret;
+	iad_desc.bFirstInterface = ret; // 2018.01.12 [STMS_137991] no sound when connecting iOS 11 iPhone
 	agdev->ac_intf = ret;
 	agdev->ac_alt = 0;
 
@@ -1071,7 +1106,7 @@ afunc_bind(struct usb_configuration *cfg, struct usb_function *fn)
 
 	prm = &agdev->uac2.c_prm;
 	prm->max_psize = hs_epout_desc.wMaxPacketSize;
-	prm->rbuf = kzalloc(prm->max_psize * USB_XFERS, GFP_KERNEL);
+	prm->rbuf = kzalloc(/*prm->max_psize*/PRM_MAX_SIZE * USB_XFERS, GFP_KERNEL);
 	if (!prm->rbuf) {
 		prm->max_psize = 0;
 		goto err_free_descs;
@@ -1079,7 +1114,7 @@ afunc_bind(struct usb_configuration *cfg, struct usb_function *fn)
 
 	prm = &agdev->uac2.p_prm;
 	prm->max_psize = hs_epin_desc.wMaxPacketSize;
-	prm->rbuf = kzalloc(prm->max_psize * USB_XFERS, GFP_KERNEL);
+	prm->rbuf = kzalloc(/*prm->max_psize*/PRM_MAX_SIZE * USB_XFERS, GFP_KERNEL);
 	if (!prm->rbuf) {
 		prm->max_psize = 0;
 		goto err;
@@ -1136,6 +1171,10 @@ afunc_set_alt(struct usb_function *fn, unsigned intf, unsigned alt)
 		config_ep_by_speed(gadget, fn, ep);
 		agdev->as_out_alt = alt;
 		req_len = prm->max_psize;
+#ifdef TCC_UAC2_WQ
+		uac2->alt = alt;
+		schedule_work(&uac2->work);
+#endif
 	} else if (intf == agdev->as_in_intf) {
 		struct f_uac2_opts *opts = agdev_to_uac2_opts(agdev);
 		unsigned int factor, rate;
@@ -1196,7 +1235,7 @@ afunc_set_alt(struct usb_function *fn, unsigned intf, unsigned alt)
 			req->context = &prm->ureq[i];
 			req->length = req_len;
 			req->complete = agdev_iso_complete;
-			req->buf = prm->rbuf + i * prm->max_psize;
+			req->buf = prm->rbuf + i * PRM_MAX_SIZE/*prm->max_psize*/;
 		}
 
 		if (usb_ep_queue(ep, prm->ureq[i].req, GFP_ATOMIC))

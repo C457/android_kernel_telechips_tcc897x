@@ -216,7 +216,14 @@ static int __init regulator_fixed_voltage_init(void)
 {
 	return platform_driver_register(&regulator_fixed_voltage_driver);
 }
+#ifdef CONFIG_ARCH_TCC
+/** Some telechips boards are using gpio-expander(i2c interface) gpio power control.
+  * You should probe regulator after gpio-expander is probed.
+  */
+fs_initcall(regulator_fixed_voltage_init);
+#else
 subsys_initcall(regulator_fixed_voltage_init);
+#endif
 
 static void __exit regulator_fixed_voltage_exit(void)
 {

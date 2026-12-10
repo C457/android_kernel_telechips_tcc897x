@@ -301,4 +301,16 @@ config XILINX_XADC
 	  The driver can also be build as a module. If so, the module will be called
 	  xilinx-xadc.
 
+config TCC_ADC
+	tristate "Telechips ADC driver"
+	default y
+	help
+	  Say yes here to have support for the TELECHISP ADC.
+
+config TCC_ADC_NO_TOUCHSCREEN
+	bool "General purpose ADC for ADC channel 6 to 9"
+	depends on TCC_ADC
+	help
+	  Say yes here to use ADC channel 6 to 9 as general purpose ADC.
+
 endmenu

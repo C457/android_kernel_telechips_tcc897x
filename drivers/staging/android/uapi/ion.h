@@ -64,6 +64,8 @@ enum ion_heap_type {
 					   at mmap time, if this is set
 					   caches must be managed manually */
 
+#define ION_FLAG_AUTOFREE_ENABLE 4	/* TCC: flashplay autofree enable */
+
 /**
  * DOC: Ion Userspace API
  *
@@ -125,6 +127,12 @@ struct ion_handle_data {
 struct ion_custom_data {
 	unsigned int cmd;
 	unsigned long arg;
+};
+
+struct ion_phys_data {
+	ion_user_handle_t handle;
+	unsigned long paddr;
+	size_t len;
 };
 
 #define ION_IOC_MAGIC		'I'
@@ -192,5 +200,12 @@ struct ion_custom_data {
  * passes appropriate userdata for that ioctl
  */
 #define ION_IOC_CUSTOM		_IOWR(ION_IOC_MAGIC, 6, struct ion_custom_data)
+
+/**
+ * DOC: ION_IOC_PHYS - get physical address and length
+ *
+ * Takes an ion_phys_data struct.  Returns the struct with paddr and length field set.
+ */
+#define ION_IOC_PHYS		_IOWR(ION_IOC_MAGIC, 8, struct ion_phys_data)
 
 #endif /* _UAPI_LINUX_ION_H */

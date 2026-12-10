@@ -1045,4 +1045,9 @@ config SCx200_ACB
 	  This support is also available as a module.  If so, the module
 	  will be called scx200_acb.
 
+config I2C_TCC
+        bool
+	depends on ARCH_TCC
+	default y
+
 endmenu

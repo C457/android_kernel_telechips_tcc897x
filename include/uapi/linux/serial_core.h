@@ -247,4 +247,7 @@
 /* MESON */
 #define PORT_MESON	109
 
+/* Telechips SoCs */
+#define PORT_TCC       110
+
 #endif /* _UAPILINUX_SERIAL_CORE_H */

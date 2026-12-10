@@ -2850,19 +2850,24 @@ EXPORT_SYMBOL_GPL(fsg_common_free_buffers);
 int fsg_common_set_cdev(struct fsg_common *common,
 			 struct usb_composite_dev *cdev, bool can_stall)
 {
-	struct usb_string *us;
-
 	common->gadget = cdev->gadget;
 	common->ep0 = cdev->gadget->ep0;
 	common->ep0req = cdev->req;
 	common->cdev = cdev;
 
+#if 0
+{
+	struct usb_string *us;
+
+	// Excution of usb_gstrings_attach() is moved to fsg_bind().
 	us = usb_gstrings_attach(cdev, fsg_strings_array,
 				 ARRAY_SIZE(fsg_strings));
 	if (IS_ERR(us))
 		return PTR_ERR(us);
 
 	fsg_intf_desc.iInterface = us[FSG_STRING_INTERFACE].id;
+}
+#endif
 
 	/*
 	 * Some peripheral controllers are known not to be able to
@@ -3085,6 +3090,7 @@ static int fsg_bind(struct usb_configuration *c, struct usb_function *f)
 	unsigned		max_burst;
 	int			ret;
 	struct fsg_opts		*opts;
+	struct usb_string *us;
 
 	opts = fsg_opts_from_func_inst(f->fi);
 	if (!opts->no_configfs) {
@@ -3109,6 +3115,14 @@ static int fsg_bind(struct usb_configuration *c, struct usb_function *f)
 		    task_pid_nr(fsg->common->thread_task));
 		wake_up_process(fsg->common->thread_task);
 	}
+
+	/* maybe allocate device-global string ID */
+	us = usb_gstrings_attach(c->cdev, fsg_strings_array,
+				 ARRAY_SIZE(fsg_strings));
+	if (IS_ERR(us))
+		return PTR_ERR(us);
+
+	fsg_intf_desc.iInterface = us[FSG_STRING_INTERFACE].id;
 
 	fsg->gadget = gadget;
 

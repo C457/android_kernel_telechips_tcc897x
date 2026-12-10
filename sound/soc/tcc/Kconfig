@@ -1,0 +1,75 @@
+config SND_SOC_TCC
+	tristate "SoC Audio for the Telechips TCC chip"
+	depends on ARCH_TCC && SND_SOC
+	help
+	  Say Y or M if you want to add support for codecs attached to
+	  the TCC I2S interface. You will also need
+	  to select the audio interfaces to support below.
+          
+config SND_SOC_TCC_BOARD_DUMMY
+        bool "DUMMY"
+        select SND_SOC_DUMMY
+        depends on SND_SOC_TCC
+
+        help
+          Say Y if you want to add support for SoC audio on Telechips
+          TCC (DUMMY).
+
+config SND_SOC_TCC_MULTICHANNEL
+	bool "TCC MultiChannel"
+	depends on SND_SOC_TCC
+	help
+	  Say Y if you want to add support for SoC audio on Telechips
+	  TCC.
+		
+config SND_SOC_DAUDIO_BOARD
+	bool "Snd D-audio Board"
+	select SND_SOC_FM1288
+	select SND_SOC_NXP
+	depends on DAUDIO
+	help
+	  Say Y if you want to add support for FM1288 & NXP on D-Audio Board
+	
+config SND_SOC_TCC_PCM_V10
+	bool "Telechips PCM driver version 1.0"
+	depends on SND_SOC_TCC && (ARCH_TCC897X || ARCH_TCC570X)
+	default y
+	help
+	  Say Y if you want to add support for SoC audio on PCM driver V1.0
+
+	  
+config SND_SOC_DAUDIO_SUPPORT_PCMIF
+	bool "PCM interface"
+	depends on DAUDIO
+	help
+	  Say Y if you want to add support pcm interface
+
+config SND_SOC_TCC_CDIF
+	bool "TCC CDIF"
+	depends on DAUDIO
+	help
+	  Say Y if you want to add support for TCC CDIF
+
+config SND_SOC_DAUDIO_CLOCK_CONTROL
+      bool "TCC AUDIO CLOCK CONTROL"
+      depends on DAUDIO
+      help
+	  Say Y if you want to add support for TCC AUDIO CLOCK CONTROL
+
+config SND_SOC_DAUDIO_CLOCK_ROLE_SWITCHING
+      bool "TCC CLOCK ROLE SWITCHING"
+      depends on DAUDIO
+      help
+	  Say Y if you want to add support for TCC CLOCK ROLE SWITCHING
+
+config SND_SOC_DAUDIO_NOISE_FILTER
+      bool "TCC NOISE FILTER"
+      depends on DAUDIO && ARCH_TCC897X
+      help
+	  Say Y if you want to add support for TCC NOISE FILTER
+
+config SND_SOC_DAUDIO_FIFO_CLEAR_DELAY
+      bool "TCC FIFO CLEAR DELAY"
+      depends on DAUDIO && ARCH_TCC897X
+      help
+	  Say Y if you want to add support for TCC FIFO CLEAR DELAY

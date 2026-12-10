@@ -714,4 +714,29 @@ config USB_SERIAL_DEBUG
 	  To compile this driver as a module, choose M here: the
 	  module will be called usb-debug.
 
+config USB_SERIAL_PIO_LGIT_MODEM
+	bool "USB Serial PIO (CHINA)  LGIT MODEM"
+	 help
+	  DAUDIO CHINA LGIT MODEM
+	  Vendor id : 0x1D74
+	  Product id : 0x2110
+
+config USB_SERIAL_KT_LGIT_MODEM
+	bool "LGIT KT Serial Driver"
+	help
+	  LGIT KT MODEM, SERIAL Driver
+	  Vendor id : 0x1D74
+	  Product id : 0x2202
+
+config LGIT_MODEM
+	bool "LGIT Modem Driver"
+	help
+	  Dynamic Multi RmNet Driver
+	  Vendor id : 0x1D74
+	  Product id : 0x3000 (for fail safe of download)
+	  Product id : 0x3100 (Single RmNet)
+	  Product id : 0x3102 (Dual RmNet)
+	  Product id : 0x3103 (3 RmNet)
+	  Product id : 0x3104 (4 RmNet)
+
 endif # USB_SERIAL

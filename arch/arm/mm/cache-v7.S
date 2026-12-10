@@ -32,6 +32,7 @@
  * procedures.
  */
 ENTRY(v7_invalidate_l1)
+       stmfd   sp!, {r0-r6, lr}
        mov     r0, #0
        mcr     p15, 2, r0, c0, c0, 0
        mrc     p15, 1, r0, c0, c0, 0
@@ -61,6 +62,7 @@ ENTRY(v7_invalidate_l1)
        bgt     1b
        dsb     st
        isb
+       ldmfd   sp!, {r0-r6, lr}
        ret     lr
 ENDPROC(v7_invalidate_l1)
 

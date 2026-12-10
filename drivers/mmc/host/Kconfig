@@ -558,6 +558,14 @@ config MMC_VIA_SDMMC
 
 	  If unsure, say N.
 
+config MMC_TCC_SDHC
+	bool "Telechips SD/MMC Host Controller Driver"
+	depends on MMC && ARCH_TCC
+	help
+	  This selects the Telechips Multimedia card Interface.
+	  If you have an TCC board with a Multimedia Card slot,
+	  say Y here.
+
 config SDH_BFIN
 	tristate "Blackfin Secure Digital Host support"
 	depends on (BF54x && !BF544) || (BF51x && !BF512)

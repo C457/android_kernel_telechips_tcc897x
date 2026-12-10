@@ -421,7 +421,7 @@ void scsi_print_command(struct scsi_cmnd *cmd)
 
 	if (cmd->cmnd == NULL)
 		return;
-
+#if 0
 	scmd_printk(KERN_INFO, cmd, "CDB: ");
 	print_opcode_name(cmd->cmnd, cmd->cmd_len);
 
@@ -430,6 +430,7 @@ void scsi_print_command(struct scsi_cmnd *cmd)
 	for (k = 0; k < cmd->cmd_len; ++k)
 		printk(" %02x", cmd->cmnd[k]);
 	printk("\n");
+#endif
 }
 EXPORT_SYMBOL(scsi_print_command);
 
@@ -1373,7 +1374,7 @@ void
 scsi_show_extd_sense(unsigned char asc, unsigned char ascq)
 {
         const char *extd_sense_fmt = scsi_extd_sense_format(asc, ascq);
-
+#if 0
 	if (extd_sense_fmt) {
 		if (strstr(extd_sense_fmt, "%x")) {
 			printk("Add. Sense: ");
@@ -1392,6 +1393,7 @@ scsi_show_extd_sense(unsigned char asc, unsigned char ascq)
 	}
 
 	printk("\n");
+#endif
 }
 EXPORT_SYMBOL(scsi_show_extd_sense);
 
@@ -1401,6 +1403,7 @@ scsi_show_sense_hdr(struct scsi_sense_hdr *sshdr)
 	const char *sense_txt;
 
 	sense_txt = scsi_sense_key_string(sshdr->sense_key);
+#if 0
 	if (sense_txt)
 		printk("Sense Key : %s ", sense_txt);
 	else
@@ -1413,6 +1416,7 @@ scsi_show_sense_hdr(struct scsi_sense_hdr *sshdr)
 		printk("[descriptor]");
 
 	printk("\n");
+#endif
 }
 EXPORT_SYMBOL(scsi_show_sense_hdr);
 
@@ -1597,7 +1601,9 @@ EXPORT_SYMBOL(scsi_show_result);
 
 void scsi_print_result(struct scsi_cmnd *cmd)
 {
+#if 0
 	scmd_printk(KERN_INFO, cmd, " ");
 	scsi_show_result(cmd->result);
+#endif
 }
 EXPORT_SYMBOL(scsi_print_result);
