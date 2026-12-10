@@ -85,3 +85,45 @@ obj-$(CONFIG_SPI_TXX9)			+= spi-txx9.o
 obj-$(CONFIG_SPI_XCOMM)		+= spi-xcomm.o
 obj-$(CONFIG_SPI_XILINX)		+= spi-xilinx.o
 obj-$(CONFIG_SPI_XTENSA_XTFPGA)		+= spi-xtensa-xtfpga.o
+
+# 	... add above this line ...
+
+obj-$(CONFIG_SPI_TCCXXXX_MASTER)        += tcc_spi.o tca_spi.o
+obj-$(CONFIG_TCCXXXX_LINUXTV_INTERFACE)	+= tcc_dxb_drv/
+obj-$(CONFIG_ARCH_TCC)			+= tcc_dxb_ctrl/
+
+ifneq ($(CONFIG_ARCH_TCC893X),)
+ ifneq ($(CONFIG_CHIP_TCC8935S),)
+ obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_tsif.o
+ else
+  ifneq ($(CONFIG_CHIP_TCC8933S),)
+  obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_tsif.o
+  else
+   ifneq ($(CONFIG_CHIP_TCC8937S),)
+   obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_tsif.o
+   else
+   obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_hwdemux_tsif.o
+   obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_dxb_internal/
+   endif
+  endif
+ endif
+else
+  ifneq ($(CONFIG_ARCH_TCC896X),)
+  obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_hwdemux_tsif.o
+  obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_dxb_internal/
+  else
+    ifneq ($(CONFIG_ARCH_TCC897X),)
+    obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_hwdemux/
+    obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_hwdemux_tsif.o
+    obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_dxb_internal/
+    else
+      ifneq ($(CONFIG_ARCH_TCC898X),)
+      obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_hwdemux/
+      obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_hwdemux_tsif.o
+      obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tcc_dxb_internal/
+      else
+      obj-$(CONFIG_SPI_TCCXXXX_TSIF_SLAVE)    += tsdemux/ tcc_gpsb_tsif.o tcc_tsif.o
+      endif
+    endif
+  endif
+endif

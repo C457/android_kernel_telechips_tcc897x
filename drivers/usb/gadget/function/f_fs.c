@@ -86,12 +86,15 @@ ffs_setup_state_clear_cancelled(struct ffs_data *ffs)
 		cmpxchg(&ffs->setup_state, FFS_SETUP_CANCELLED, FFS_NO_SETUP);
 }
 
+static void ffs_func_free(struct ffs_function *func);
 
 static void ffs_func_eps_disable(struct ffs_function *func);
 static int __must_check ffs_func_eps_enable(struct ffs_function *func);
 
 static int ffs_func_bind(struct usb_configuration *,
 			 struct usb_function *);
+static void old_ffs_func_unbind(struct usb_configuration *,
+				struct usb_function *);
 static int ffs_func_set_alt(struct usb_function *, unsigned, unsigned);
 static void ffs_func_disable(struct usb_function *);
 static int ffs_func_setup(struct usb_function *,
@@ -288,6 +291,9 @@ static ssize_t ffs_ep0_write(struct file *file, const char __user *buf,
 			ret = __ffs_data_got_descs(ffs, data, len);
 			if (unlikely(ret < 0))
 				break;
+
+			//print_hex_dump(KERN_INFO, "DESCRIP:", DUMP_PREFIX_ADDRESS, 32, 4,
+			//		   data, len, false);
 
 			ffs->state = FFS_READ_STRINGS;
 			ret = len;
@@ -675,6 +681,7 @@ static void ffs_user_copy_worker(struct work_struct *work)
 
 	usb_ep_free_request(io_data->ep, io_data->req);
 
+	io_data->kiocb->private = NULL;
 	if (io_data->read)
 		kfree(io_data->iovec);
 	kfree(io_data->buf);
@@ -1394,14 +1401,14 @@ static int functionfs_init(void)
 	return ret;
 }
 
-static void functionfs_cleanup(void)
+void functionfs_cleanup(void)
 {
 	ENTER();
 
 	pr_info("unloading\n");
 	unregister_filesystem(&ffs_fs_type);
 }
-
+EXPORT_SYMBOL_GPL(functionfs_cleanup);
 
 /* ffs_data and ffs_function construction and destruction code **************/
 
@@ -1520,8 +1527,8 @@ static void ffs_data_reset(struct ffs_data *ffs)
 	ffs->ms_os_descs_ext_prop_data_len = 0;
 }
 
-
-static int functionfs_bind(struct ffs_data *ffs, struct usb_composite_dev *cdev)
+#define TCC_FFS_STR_ID_OFFSET	150
+int functionfs_bind(struct ffs_data *ffs, struct usb_composite_dev *cdev)
 {
 	struct usb_gadget_strings **lang;
 	int first_id;
@@ -1532,7 +1539,7 @@ static int functionfs_bind(struct ffs_data *ffs, struct usb_composite_dev *cdev)
 		 || test_and_set_bit(FFS_FL_BOUND, &ffs->flags)))
 		return -EBADFD;
 
-	first_id = usb_string_ids_n(cdev, ffs->strings_count);
+	first_id = TCC_FFS_STR_ID_OFFSET;//usb_string_ids_n(cdev, ffs->strings_count);
 	if (unlikely(first_id < 0))
 		return first_id;
 
@@ -1556,8 +1563,9 @@ static int functionfs_bind(struct ffs_data *ffs, struct usb_composite_dev *cdev)
 	ffs_data_get(ffs);
 	return 0;
 }
+EXPORT_SYMBOL_GPL(functionfs_bind);
 
-static void functionfs_unbind(struct ffs_data *ffs)
+void functionfs_unbind(struct ffs_data *ffs)
 {
 	ENTER();
 
@@ -1569,6 +1577,7 @@ static void functionfs_unbind(struct ffs_data *ffs)
 		ffs_data_put(ffs);
 	}
 }
+EXPORT_SYMBOL_GPL(functionfs_unbind);
 
 static int ffs_epfiles_create(struct ffs_data *ffs)
 {
@@ -1623,6 +1632,75 @@ static void ffs_epfiles_destroy(struct ffs_epfile *epfiles, unsigned count)
 	kfree(epfiles);
 }
 
+int functionfs_bind_config(struct usb_composite_dev *cdev,
+				   struct usb_configuration *c,
+				   struct ffs_data *ffs)
+{
+	struct ffs_function *func;
+	int ret;
+
+	ENTER();
+
+	func = kzalloc(sizeof *func, GFP_KERNEL);
+	if (unlikely(!func))
+		return -ENOMEM;
+
+	func->function.name    = "Function FS Gadget";
+	func->function.strings = ffs->stringtabs;
+
+	func->function.bind    = ffs_func_bind;
+	func->function.unbind  = old_ffs_func_unbind;
+	func->function.set_alt = ffs_func_set_alt;
+	func->function.disable = ffs_func_disable;
+	func->function.setup   = ffs_func_setup;
+	func->function.suspend = ffs_func_suspend;
+	func->function.resume  = ffs_func_resume;
+
+	func->conf   = c;
+	func->gadget = cdev->gadget;
+	func->ffs = ffs;
+	ffs_data_get(ffs);
+
+	ret = usb_add_function(c, &func->function);
+	if (unlikely(ret))
+		ffs_func_free(func);
+
+	return ret;
+}
+EXPORT_SYMBOL_GPL(functionfs_bind_config);
+
+static void ffs_func_free(struct ffs_function *func)
+{
+	struct ffs_ep *ep         = func->eps;
+	unsigned count            = func->ffs->eps_count;
+	unsigned long flags;
+
+	ENTER();
+
+	/* cleanup after autoconfig */
+	spin_lock_irqsave(&func->ffs->eps_lock, flags);
+	do {
+		if(ep != NULL)
+		{
+			if (ep->ep && ep->req)
+				usb_ep_free_request(ep->ep, ep->req);
+			ep->req = NULL;
+			++ep;
+		}
+	} while (--count);
+	spin_unlock_irqrestore(&func->ffs->eps_lock, flags);
+
+	ffs_data_put(func->ffs);
+
+	kfree(func->eps);
+	/*
+	 * eps and interfaces_nums are allocated in the same chunk so
+	 * only one free is required.  Descriptors are also allocated
+	 * in the same chunk.
+	 */
+
+	kfree(func);
+}
 
 static void ffs_func_eps_disable(struct ffs_function *func)
 {
@@ -2698,6 +2776,11 @@ static inline struct f_fs_opts *ffs_do_functionfs_bind(struct usb_function *f,
 	struct ffs_function *func = ffs_func_from_usb(f);
 	struct f_fs_opts *ffs_opts =
 		container_of(f->fi, struct f_fs_opts, func_inst);
+
+#if defined(CONFIG_USB_G_ANDROID)
+	struct ffs_dev *ffs_dev;
+	struct ffs_data *ffs;
+#endif
 	int ret;
 
 	ENTER();
@@ -2709,6 +2792,15 @@ static inline struct f_fs_opts *ffs_do_functionfs_bind(struct usb_function *f,
 	 *
 	 * Configfs-enabled gadgets however do need ffs_dev_lock.
 	 */
+#if defined(CONFIG_USB_G_ANDROID)
+	ffs = func->ffs;
+	ffs_dev = ffs->private_data;
+	ffs_opts = ffs_dev->opts;
+#endif
+
+	if(!ffs_opts)
+		return -ENOMEM;
+
 	if (!ffs_opts->no_configfs)
 		ffs_dev_lock();
 	ret = ffs_opts->dev->desc_ready ? 0 : -ENODEV;
@@ -2913,6 +3005,24 @@ static int ffs_func_bind(struct usb_configuration *c,
 
 
 /* Other USB function hooks *************************************************/
+
+static void old_ffs_func_unbind(struct usb_configuration *c,
+				struct usb_function *f)
+{
+	struct ffs_function *func = ffs_func_from_usb(f);
+	struct ffs_data *ffs = func->ffs;
+
+	ENTER();
+
+	if (ffs->func == func) {
+		ffs_func_eps_disable(func);
+		ffs->func = NULL;
+	}
+
+	ffs_event_add(ffs, FUNCTIONFS_UNBIND);
+
+	ffs_func_free(func);
+}
 
 static int ffs_func_set_alt(struct usb_function *f,
 			    unsigned interface, unsigned alt)

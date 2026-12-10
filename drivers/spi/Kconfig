@@ -35,6 +35,11 @@ config SPI_DEBUG
 	  Say "yes" to enable debug messaging (like dev_dbg and pr_debug),
 	  sysfs, and debugfs support in SPI controller and protocol drivers.
 
+config SPI_DEBUG_BUS_SYSFS
+	bool "SPI Bus debug sysfs"
+	help
+	  Say Y here if you want to show the I2C bus drivers debug sysfs.
+
 #
 # MASTER side ... talking to discrete SPI slave chips including microcontrollers
 #
@@ -608,6 +613,34 @@ config SPI_DW_MID_DMA
 config SPI_DW_MMIO
 	tristate "Memory-mapped io interface driver for DW SPI core"
 	depends on SPI_DESIGNWARE
+# S: telechips
+config SPI_TCCXXXX_MASTER
+        tristate "Telechips SPI(GPSB) MASTER controller"
+	depends on SPI && (ARCH_TCC896X || ARCH_TCC893X || ARCH_TCC897X || ARCH_TCC898X) 
+	help
+      SPI Controller IP from the Telechips SoCs
+
+config SPI_TCCXXXX_TSIF_SLAVE
+        tristate  "Telechips SPI(GPSB) SLAVE(TSIF) controller"
+	depends on SPI && (ARCH_TCC896X || ARCH_TCC893X || ARCH_TCC897X || ARCH_TCC898X)
+	help
+	  SPI controller IP from the Telechips SoCs
+
+config TCCXXXX_LINUXTV_INTERFACE
+        bool  "Telechips LINUX TV Interface"
+	depends on SPI_TCCXXXX_TSIF_SLAVE && DVB_CORE
+	default y
+	help
+	  LINUX TV controller IP from the Telechips SoCs
+
+config SPI_TCC_SLAVE_TEST
+		bool "Telechips SPI(GPSB) SLAVE Test Mode"
+	depends on SPI_TCCXXXX_TSIF_SLAVE
+	default n
+	help
+	  SPI Slave Test Mode
+
+# E: telechips
 
 #
 # There are lots of SPI device types, with sensors and memory

@@ -24,6 +24,8 @@
 #include "mmc_ops.h"
 #include "sd_ops.h"
 
+#define mmc_driver_type_mask(n)         (1 << (n))
+
 static const unsigned int tran_exp[] = {
 	10000,		100000,		1000000,	10000000,
 	0,		0,		0,		0
@@ -493,6 +495,7 @@ static int mmc_read_ext_csd(struct mmc_card *card, u8 *ext_csd)
 	card->ext_csd.raw_trim_mult =
 		ext_csd[EXT_CSD_TRIM_MULT];
 	card->ext_csd.raw_partition_support = ext_csd[EXT_CSD_PARTITION_SUPPORT];
+	card->ext_csd.raw_driver_strength = ext_csd[EXT_CSD_DRIVER_STRENGTH];
 	if (card->ext_csd.rev >= 4) {
 		if (ext_csd[EXT_CSD_PARTITION_SETTING_COMPLETED] &
 		    EXT_CSD_PART_SETTING_COMPLETED)
@@ -550,7 +553,12 @@ static int mmc_read_ext_csd(struct mmc_card *card, u8 *ext_csd)
 		/* check whether the eMMC card supports BKOPS */
 		if (ext_csd[EXT_CSD_BKOPS_SUPPORT] & 0x1) {
 			card->ext_csd.bkops = 1;
+#ifdef CONFIG_DAUDIO_KK
+			card->ext_csd.bkops_en = 0;
+			pr_info("%s: BKOPS_EN bit is force disable\n", mmc_hostname(card->host));
+#else
 			card->ext_csd.bkops_en = ext_csd[EXT_CSD_BKOPS_EN];
+#endif
 			card->ext_csd.raw_bkops_status =
 				ext_csd[EXT_CSD_BKOPS_STATUS];
 			if (!card->ext_csd.bkops_en)
@@ -596,6 +604,8 @@ static int mmc_read_ext_csd(struct mmc_card *card, u8 *ext_csd)
 
 	/* eMMC v4.5 or later */
 	if (card->ext_csd.rev >= 6) {
+		printk("%s : This card supports HS200 mode. (ext_csd.rev : %u)\n",
+				__func__, card->ext_csd.rev);
 		card->ext_csd.feature_support |= MMC_DISCARD_FEATURE;
 
 		card->ext_csd.generic_cmd6_time = 10 *
@@ -603,11 +613,13 @@ static int mmc_read_ext_csd(struct mmc_card *card, u8 *ext_csd)
 		card->ext_csd.power_off_longtime = 10 *
 			ext_csd[EXT_CSD_POWER_OFF_LONG_TIME];
 
+#if 0 // disable emmc cache_ctrl 2017.08.28 by yongki.kim
 		card->ext_csd.cache_size =
 			ext_csd[EXT_CSD_CACHE_SIZE + 0] << 0 |
 			ext_csd[EXT_CSD_CACHE_SIZE + 1] << 8 |
 			ext_csd[EXT_CSD_CACHE_SIZE + 2] << 16 |
 			ext_csd[EXT_CSD_CACHE_SIZE + 3] << 24;
+#endif // disable emmc cache_ctrl
 
 		if (ext_csd[EXT_CSD_DATA_SECTOR_SIZE] == 1)
 			card->ext_csd.data_sector_size = 4096;
@@ -987,6 +999,20 @@ static int mmc_select_bus_width(struct mmc_card *card)
 	return err;
 }
 
+static void mmc_select_driver_type(struct mmc_card *card)
+{
+	int card_drv_type, drive_strength;
+
+	card_drv_type = card->ext_csd.raw_driver_strength |
+		mmc_driver_type_mask(0);
+
+	drive_strength = mmc_select_drive_strength(card,
+			card->ext_csd.hs200_max_dtr,
+			card_drv_type);
+
+	card->drive_strength = drive_strength;
+}
+
 /*
  * Switch to the high-speed mode
  */
@@ -1059,11 +1085,14 @@ static int mmc_select_hs_ddr(struct mmc_card *card)
 	 * WARNING: eMMC rules are NOT the same as SD DDR
 	 */
 	err = -EINVAL;
+
+	/*
 	if (card->mmc_avail_type & EXT_CSD_CARD_TYPE_DDR_1_2V)
 		err = __mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_120);
 
 	if (err && (card->mmc_avail_type & EXT_CSD_CARD_TYPE_DDR_1_8V))
 		err = __mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_180);
+		*/
 
 	/* make sure vccq is 3.3v after switching disaster */
 	if (err)
@@ -1141,6 +1170,7 @@ static int mmc_select_hs200(struct mmc_card *card)
 {
 	struct mmc_host *host = card->host;
 	int err = -EINVAL;
+	u8 val;
 
 	if (card->mmc_avail_type & EXT_CSD_CARD_TYPE_HS200_1_2V)
 		err = __mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_120);
@@ -1152,14 +1182,20 @@ static int mmc_select_hs200(struct mmc_card *card)
 	if (err)
 		goto err;
 
+	mmc_select_driver_type(card);
+
 	/*
 	 * Set the bus width(4 or 8) with host's support and
 	 * switch to HS200 mode if bus width is set successfully.
 	 */
 	err = mmc_select_bus_width(card);
 	if (!IS_ERR_VALUE(err)) {
+		val = EXT_CSD_TIMING_HS200 |
+			card->drive_strength << EXT_CSD_DRV_STR_SHIFT;
+		printk("%s : selected hs200 timing (0x%x)\n", __func__, val);
 		err = __mmc_switch(card, EXT_CSD_CMD_SET_NORMAL,
-				   EXT_CSD_HS_TIMING, EXT_CSD_TIMING_HS200,
+				   //EXT_CSD_HS_TIMING, EXT_CSD_TIMING_HS200,
+				   EXT_CSD_HS_TIMING, val,
 				   card->ext_csd.generic_cmd6_time,
 				   true, true, true);
 		if (!err)
@@ -1519,6 +1555,7 @@ static int mmc_init_card(struct mmc_host *host, u32 ocr,
 	 * If cache size is higher than 0, this indicates
 	 * the existence of cache and it can be turned on.
 	 */
+#if 0 // disable emmc cache_ctrl 2017.08.28 by yongki.kim
 	if (card->ext_csd.cache_size > 0) {
 		err = mmc_switch(card, EXT_CSD_CMD_SET_NORMAL,
 				EXT_CSD_CACHE_CTRL, 1,
@@ -1538,6 +1575,9 @@ static int mmc_init_card(struct mmc_host *host, u32 ocr,
 			card->ext_csd.cache_ctrl = 1;
 		}
 	}
+#else
+	card->ext_csd.cache_ctrl = 0;
+#endif // disable emmc cache_ctrl
 
 	/*
 	 * The mandatory minimum values are defined for packed command.
@@ -1633,24 +1673,94 @@ static int mmc_can_poweroff_notify(const struct mmc_card *card)
 		(card->ext_csd.power_off_notification == EXT_CSD_POWER_ON);
 }
 
+static void mmc_print_status(struct mmc_card *card, u32 status)
+{
+    if (card == NULL)
+	    return;
+
+    switch (R1_CURRENT_STATE(status)) {
+	    case R1_STATE_IDLE:
+		    pr_info("%s : MMC STATUS IDLE ( 0x%X )\n", mmc_hostname(card->host), R1_CURRENT_STATE(status));
+		    break;
+	    case R1_STATE_READY:
+		    pr_info("%s : MMC STATUS READY( 0x%X )\n", mmc_hostname(card->host), R1_CURRENT_STATE(status));
+		    break;
+	    case R1_STATE_STBY:
+		    pr_info("%s : MMC STATUS STANDBY( 0x%X )\n", mmc_hostname(card->host), R1_CURRENT_STATE(status));
+		    break;
+	    case R1_STATE_TRAN:
+		    pr_info("%s : MMC STATUS TRANSLATE( 0x%X )\n", mmc_hostname(card->host), R1_CURRENT_STATE(status));
+		    break;
+	    case R1_STATE_PRG:
+		    pr_info("%s : MMC STATUS PRG( 0x%X )\n", mmc_hostname(card->host), R1_CURRENT_STATE(status));
+		    break;
+	    default:
+		    pr_err("%s: Untracked card status. Card state=%d\n",
+				    mmc_hostname(card->host), R1_CURRENT_STATE(status));
+    }
+}
+
 static int mmc_poweroff_notify(struct mmc_card *card, unsigned int notify_type)
 {
 	unsigned int timeout = card->ext_csd.generic_cmd6_time;
+	u8 *ext_csd = NULL;
 	int err;
+	u32 status;
 
 	/* Use EXT_CSD_POWER_OFF_SHORT as default notification type. */
 	if (notify_type == EXT_CSD_POWER_OFF_LONG)
 		timeout = card->ext_csd.power_off_longtime;
 
+	/* STEP 1. Send power off notification command */
+	pr_info("Sending Power off notification\n");
 	err = __mmc_switch(card, EXT_CSD_CMD_SET_NORMAL,
 			EXT_CSD_POWER_OFF_NOTIFICATION,
 			notify_type, timeout, true, false, false);
 	if (err)
 		pr_err("%s: Power Off Notification timed out, %u\n",
-		       mmc_hostname(card->host), timeout);
+			mmc_hostname(card->host), timeout);
 
 	/* Disable the power off notification after the switch operation. */
 	card->ext_csd.power_off_notification = EXT_CSD_NO_POWER_NOTIFICATION;
+
+	/* STEP 2. Verify power off notification ECSD register */
+//	pr_info("Verifying ECSD register\n");
+//	err = mmc_get_ext_csd(card, &ext_csd);
+//	if (err || ext_csd == NULL){
+//		pr_err("( %s ): get ext csd failed\n", __func__);
+//	} else {
+//		if (notify_type == ext_csd[EXT_CSD_POWER_OFF_NOTIFICATION])
+//			pr_info("Power off notification set done :  0x%X\n", notify_type);
+//		else
+//			pr_err("Failed to set power off notification : 0x%X\n", ext_csd[EXT_CSD_POWER_OFF_NOTIFICATION]);
+//		mmc_free_ext_csd(ext_csd);
+//	}
+
+	/* STEP 3. Sleep 500 ms */
+	msleep(500);
+
+	/* STEP 4. Deselect card */
+	err = mmc_deselect_cards(card->host);
+	if (err)
+		return err;
+
+	/* STEP 5. Check mmc standby mode */
+	do {
+		err = mmc_send_status(card, &status);
+		if (err)
+			break;
+
+		if (card->host->caps & MMC_CAP_WAIT_WHILE_BUSY)
+			break;
+
+		if (mmc_host_is_spi(card->host))
+			break;
+	} while(R1_CURRENT_STATE(status) != R1_STATE_STBY);
+
+	if (err)
+		pr_err("%s: Get card status fail\n", mmc_hostname(card->host));
+	else
+		mmc_print_status(card, status);
 
 	return err;
 }

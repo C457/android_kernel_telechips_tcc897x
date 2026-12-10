@@ -7,6 +7,30 @@ config SUSPEND
 	  powered and thus its contents are preserved, such as the
 	  suspend-to-RAM state (e.g. the ACPI S3 state).
 
+choice
+	prompt "Suspend mode"
+	depends on SUSPEND && (ARCH_TCC)
+	default SHUTDOWN_MODE
+	help
+	  If you select "shut-down mode", the current consumption will be reduced.
+	  But you can't use wake-up by the remocon.
+	  In other words, If you want to use wake-up by the remocon, you must select "sleep mode".
+
+config SHUTDOWN_MODE
+	bool "Shut-down mode"
+	help
+	  If you select "shut-down mode", the current consumption will be reduced.
+	  But you can't use wake-up by the remocon.
+	  In other words, If you want to use wake-up by the remocon, you must select "sleep mode".
+
+config SLEEP_MODE
+	bool "Sleep mode"
+	help
+	  If you select "shut-down mode", the current consumption will be reduced.
+	  But you can't use wake-up by the remocon.
+	  In other words, If you want to use wake-up by the remocon, you must select "sleep mode".
+endchoice
+
 config SUSPEND_FREEZER
 	bool "Enable freezer for suspend to RAM/standby" \
 		if ARCH_WANTS_FREEZER_CONTROL || BROKEN

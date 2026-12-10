@@ -20,6 +20,7 @@
 
 #include <linux/usb/composite.h>
 #include <asm/unaligned.h>
+#include <linux/wakelock.h>
 
 #include "u_os_desc.h"
 
@@ -45,6 +46,7 @@ struct usb_os_string {
  * objects, and a "usb_composite_driver" by gluing them together along
  * with the relevant device-wide data.
  */
+static struct wake_lock usb_config_wake_lock;
 
 static struct usb_gadget_strings **get_containers_gs(
 		struct usb_gadget_string_container *uc)
@@ -640,6 +642,9 @@ static void reset_config(struct usb_composite_dev *cdev)
 	}
 	cdev->config = NULL;
 	cdev->delayed_status = 0;
+
+	wake_lock_timeout(&usb_config_wake_lock, 1*HZ);
+	printk(KERN_INFO "%s : usb reset config wake unlock --\n", __func__);
 }
 
 static int set_config(struct usb_composite_dev *cdev,
@@ -661,6 +666,9 @@ static int set_config(struct usb_composite_dev *cdev,
 				 */
 				if (cdev->config)
 					reset_config(cdev);
+
+				wake_lock(&usb_config_wake_lock);
+				printk(KERN_INFO "%s : usb set config wake lock ++\n", __func__);
 				result = 0;
 				break;
 			}
@@ -864,7 +872,7 @@ done:
 }
 EXPORT_SYMBOL_GPL(usb_add_config);
 
-static void remove_config(struct usb_composite_dev *cdev,
+static void unbind_config(struct usb_composite_dev *cdev,
 			      struct usb_configuration *config)
 {
 	while (!list_empty(&config->functions)) {
@@ -879,7 +887,6 @@ static void remove_config(struct usb_composite_dev *cdev,
 			/* may free memory for "f" */
 		}
 	}
-	list_del(&config->list);
 	if (config->unbind) {
 		DBG(cdev, "unbind config '%s'/%p\n", config->label, config);
 		config->unbind(config);
@@ -906,10 +913,14 @@ void usb_remove_config(struct usb_composite_dev *cdev,
 	if (cdev->config == config)
 		reset_config(cdev);
 
+	if(config->list.next != NULL && config->list.next != LIST_POISON1)
+		list_del(&config->list);
+
 	spin_unlock_irqrestore(&cdev->lock, flags);
 
-	remove_config(cdev, config);
+	unbind_config(cdev, config);
 }
+EXPORT_SYMBOL_GPL(usb_remove_config);
 
 /*-------------------------------------------------------------------------*/
 
@@ -1849,11 +1860,14 @@ static void __composite_unbind(struct usb_gadget *gadget, bool unbind_driver)
 	 */
 	WARN_ON(cdev->config);
 
+	wake_lock_destroy(&usb_config_wake_lock);
+
 	while (!list_empty(&cdev->configs)) {
 		struct usb_configuration	*c;
 		c = list_first_entry(&cdev->configs,
 				struct usb_configuration, list);
-		remove_config(cdev, c);
+		list_del(&c->list);
+		unbind_config(cdev, c);
 	}
 	if (cdev->driver->unbind && unbind_driver)
 		cdev->driver->unbind(cdev);
@@ -1916,6 +1930,9 @@ int composite_dev_prepare(struct usb_composite_driver *composite,
 {
 	struct usb_gadget *gadget = cdev->gadget;
 	int ret = -ENOMEM;
+
+	/* Wake_lock Init. */
+	wake_lock_init(&usb_config_wake_lock, WAKE_LOCK_SUSPEND, "usb_config_wake_lock");
 
 	/* preallocate control response and buffer */
 	cdev->req = usb_ep_alloc_request(gadget->ep0, GFP_KERNEL);

@@ -3,6 +3,7 @@ menuconfig ION
 	depends on HAVE_MEMBLOCK && HAS_DMA && MMU
 	select GENERIC_ALLOCATOR
 	select DMA_SHARED_BUFFER
+	default y if ARCH_TCC896X || ARCH_TCC897X || ARCH_TCC898X
 	---help---
 	  Chose this option to enable the ION Memory Manager,
 	  used by Android to efficiently allocate buffers
@@ -32,6 +33,14 @@ config ION_TEGRA
 	depends on ARCH_TEGRA && ION
 	help
 	  Choose this option if you wish to use ion on an nVidia Tegra.
+
+config ION_TCC
+	tristate "Ion for TCC"
+	depends on ION
+	default y
+	help
+	  Choose this option if you wish to use ion on a Telechips board.
+
 
 config ION_POOL_CACHE_POLICY
 	bool "Ion set page pool cache policy"

@@ -539,6 +539,20 @@ config MEMORY_STATE_TIME
 	help
 	  Memory time statistics exported to /sys/kernel/memory_state_time
 
+config DAUDIO_LOW_BATTERY
+	bool "D-Audio low battery control"
+	depends on DAUDIO
+	default y
+	help
+	  Add support for D-Audio low battery control routine.
+
+config DAUDIO_PIN_CONTROL
+	bool "D-Audio Pin control driver"
+	depends on DAUDIO
+	default y
+	help
+	  D-Audio Pin control driver.
+
 source "drivers/misc/c2port/Kconfig"
 source "drivers/misc/eeprom/Kconfig"
 source "drivers/misc/cb710/Kconfig"
@@ -552,4 +566,6 @@ source "drivers/misc/mic/Kconfig"
 source "drivers/misc/genwqe/Kconfig"
 source "drivers/misc/echo/Kconfig"
 source "drivers/misc/cxl/Kconfig"
+source "drivers/misc/tcc/Kconfig"
+source "drivers/misc/mobis/Kconfig"
 endmenu

@@ -547,6 +547,20 @@ config HPET_MMAP_DEFAULT
 	  kernel parameter hpet_mmap is not set) user access to the
 	  registers for applications that require it.
 
+config TCC_CP
+	tristate "TCC CP Driver"
+	default n
+	help
+	  If you say Y here, you can control a CP power using the gpio.
+
+config TCC_BT_DEV
+	tristate "TCC Bluetooth dev Control power"
+	depends on !ARM64
+	default y
+	help
+	  If you say Y here, you can contorl the power of the BT H/W Module
+	  (CSR or Broadcom)
+
 config HANGCHECK_TIMER
 	tristate "Hangcheck timer"
 	depends on X86 || IA64 || PPC64 || S390
@@ -570,6 +584,8 @@ config UV_MMTIMER
 	help
 	  The uv_mmtimer device allows direct userspace access to the
 	  UV system timer.
+
+source "drivers/char/tcc_early_view_control/Kconfig"
 
 source "drivers/char/tpm/Kconfig"
 
@@ -617,5 +633,45 @@ config TILE_SROM
 
 source "drivers/char/xillybus/Kconfig"
 
-endmenu
+#
+# Telechips Graphic Drivers
+#
+source "drivers/char/vpu/Kconfig"
 
+config DAUDIO_IE
+	boolean "D-Audio Image Enhancement Driver"
+	default y
+	depends on DAUDIO
+	help
+		D-Audio Image Enhancement driver.
+
+config TCC_WDMA
+	tristate "TCC WDMA Driver"
+	default y
+	depends on (ARCH_TCC898X || ARCH_TCC896X || ARCH_TCC897X || ARCH_TCC570X || ARCH_TCC802X) && !ARM64
+	help
+	  TCC WDMA Driver.
+
+config TCC_LUT_DRV
+	boolean "TCC LUT Driver"
+	default y
+	depends on (ARCH_TCC898X || ARCH_TCC896X || ARCH_TCC897X || ARCH_TCC570X || ARCH_TCC802X) && !ARM64
+	help
+		TCC H/W look up table
+
+config TCC_HW_JPEG_ENC
+	bool "TCCXX H/W JPEG-Encoder driver"
+	default y
+	depends on (ARCH_TCC898X || ARCH_TCC896X || ARCH_TCC897X || ARCH_TCC570X || ARCH_TCC802X) && !ARM64
+
+
+config TCC_MEM
+	bool "TCC MEM driver"
+	depends on !ARM64
+	default y
+	help
+	  TCC MEM driver.
+
+source "drivers/char/daudio/Kconfig"
+
+endmenu

@@ -16,3 +16,8 @@
 extern struct usb_function_instance *alloc_inst_mtp_ptp(bool mtp_config);
 extern struct usb_function *function_alloc_mtp_ptp(
 			struct usb_function_instance *fi, bool mtp_config);
+extern int __maybe_unused mtp_setup(void);
+extern void mtp_cleanup(void);
+extern int __maybe_unused mtp_bind_config(struct usb_configuration *c, bool ptp_config);
+extern int mtp_ctrlrequest(struct usb_composite_dev *cdev,
+				const struct usb_ctrlrequest *ctrl);

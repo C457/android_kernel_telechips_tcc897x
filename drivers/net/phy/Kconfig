@@ -118,6 +118,11 @@ config MICREL_PHY
 	---help---
 	  Supports the KSZ9021, VSC8201, KS8001 PHYs.
 
+config TCC_LAN8720_PHY
+	tristate "Drivers for LAN8720 PHY Telechips support"
+	---help---
+	  Supports the SMSC LAN8720 PHY for telechips evaluation board.
+
 config FIXED_PHY
 	bool "Driver for MDIO Bus/PHY emulation with fixed speed/link PHYs"
 	depends on PHYLIB=y

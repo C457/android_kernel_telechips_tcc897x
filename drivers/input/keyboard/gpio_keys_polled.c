@@ -303,11 +303,59 @@ static int gpio_keys_polled_probe(struct platform_device *pdev)
 	return 0;
 }
 
+#if defined(CONFIG_PM_SLEEP) && !defined(CONFIG_ARM64) && (defined(CONFIG_ARCH_TCC897X) || defined(CONFIG_ARCH_TCC898X))
+extern unsigned int is_wakeup_by_powerkey(void);
+static int gpio_keys_resume(struct device *dev)
+{
+	struct gpio_keys_polled_dev *bdev = dev_get_drvdata(dev);
+	int i;
+
+#if !defined(CONFIG_TCC_CODESONAR_BLOCKED)
+	if (bdev == NULL)
+	{
+		dev_err(dev, "dev is NULL\n");
+		return 0;
+	}
+	if (bdev->pdata)
+#else
+	if (bdev->pdata && bdev)
+#endif
+	{
+		for (i = 0; i < bdev->pdata->nbuttons; i++) {
+			struct gpio_keys_button *button = &bdev->pdata->buttons[i];
+			struct gpio_keys_button_data *bdata = &bdev->data[i];
+
+			if (button->code == KEY_POWER) {
+				int old_state = bdata->last_state;
+				gpio_keys_polled_check_state(bdev->poll_dev->input, button, bdata);
+				if ((old_state == bdata->last_state) && is_wakeup_by_powerkey()) {
+					unsigned int type = button->type ?: EV_KEY;
+					old_state = !old_state;
+					input_event(bdev->poll_dev->input, type, button->code,
+						    !!(old_state ^ button->active_low));
+					input_sync(bdev->poll_dev->input);
+					bdata->count = 0;
+					bdata->last_state = old_state;
+				}
+				break;
+			}
+		}
+	}
+
+	return 0;
+}
+#else
+#define gpio_keys_resume NULL
+#endif
+
+static SIMPLE_DEV_PM_OPS(gpio_keys_pm_ops, NULL, gpio_keys_resume);
+
 static struct platform_driver gpio_keys_polled_driver = {
 	.probe	= gpio_keys_polled_probe,
 	.driver	= {
 		.name	= DRV_NAME,
 		.owner	= THIS_MODULE,
+		.pm	= &gpio_keys_pm_ops,
 		.of_match_table = of_match_ptr(gpio_keys_polled_of_match),
 	},
 };

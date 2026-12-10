@@ -1289,6 +1289,7 @@ static long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		struct ion_allocation_data allocation;
 		struct ion_handle_data handle;
 		struct ion_custom_data custom;
+		struct ion_phys_data phys;
 	} data;
 
 	dir = ion_ioctl_dir(cmd);
@@ -1364,6 +1365,22 @@ static long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	case ION_IOC_SYNC:
 	{
 		ret = ion_sync_for_device(client, data.fd.fd);
+		break;
+	}
+	case ION_IOC_PHYS:
+	{
+		struct ion_handle *handle;
+
+		mutex_lock(&client->lock);
+		handle = ion_handle_get_by_id_nolock(client, data.phys.handle);
+		mutex_unlock(&client->lock);
+		if (IS_ERR(handle))
+			return PTR_ERR(handle);
+
+		ret = ion_phys(client, handle, &data.phys.paddr, &data.phys.len);
+		ion_handle_put(handle);
+		if (ret)
+			return ret;
 		break;
 	}
 	case ION_IOC_CUSTOM:

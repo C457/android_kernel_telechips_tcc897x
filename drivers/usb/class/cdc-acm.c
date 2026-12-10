@@ -47,6 +47,7 @@
 #include <asm/byteorder.h>
 #include <asm/unaligned.h>
 #include <linux/list.h>
+#include <linux/usb/hcd.h>
 
 #include "cdc-acm.h"
 
@@ -1115,6 +1116,16 @@ static int acm_probe(struct usb_interface *intf,
 	int combined_interfaces = 0;
 	struct device *tty_dev;
 	int rv = -ENOMEM;
+
+	struct usb_device *dev = interface_to_usbdev(intf);
+	struct usb_hcd *hcd = bus_to_hcd(dev->bus);
+
+	if(hcd->driver->description != NULL &&
+			hcd->driver->description[0] == 'd'){
+		dev_dbg(&intf->dev, "dwc_otg not support usbserial_generic\n");
+		return -EPERM;
+	}
+
 
 	/* normal quirks */
 	quirks = (unsigned long)id->driver_info;

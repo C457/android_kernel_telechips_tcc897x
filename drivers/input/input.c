@@ -1685,11 +1685,14 @@ static int input_dev_suspend(struct device *dev)
 
 	spin_lock_irq(&input_dev->event_lock);
 
+/* incase of polling devices, wake lock can change the status to active */
+#ifndef CONFIG_ARCH_TCC
 	/*
 	 * Keys that are pressed now are unlikely to be
 	 * still pressed when we resume.
 	 */
 	input_dev_release_keys(input_dev);
+#endif
 
 	/* Turn off LEDs and sounds, if any are active. */
 	input_dev_toggle(input_dev, false);

@@ -42,7 +42,7 @@ struct hidraw_devinfo {
 #define HIDRAW_FIRST_MINOR 0
 #define HIDRAW_MAX_DEVICES 64
 /* number of reports to buffer */
-#define HIDRAW_BUFFER_SIZE 64
+#define HIDRAW_BUFFER_SIZE 256		/* modify 150109, STMS 9969 original 64 */
 
 
 /* kernel-only API declarations */

@@ -1807,7 +1807,7 @@ sd_spinup_disk(struct scsi_disk *sdkp)
 {
 	unsigned char cmd[10];
 	unsigned long spintime_expire = 0;
-	int retries, spintime;
+	int retries, spintime, ret_ready;
 	unsigned int the_result;
 	struct scsi_sense_hdr sshdr;
 	int sense_valid = 0;
@@ -1818,6 +1818,7 @@ sd_spinup_disk(struct scsi_disk *sdkp)
 	/* Spinup needs to be done for module loads too. */
 	do {
 		retries = 0;
+		ret_ready = 200;
 
 		do {
 			cmd[0] = TEST_UNIT_READY;
@@ -1827,6 +1828,12 @@ sd_spinup_disk(struct scsi_disk *sdkp)
 						      DMA_NONE, NULL, 0,
 						      &sshdr, SD_TIMEOUT,
 						      SD_MAX_RETRIES, NULL);
+
+			if(the_result && ret_ready--)
+			{
+				msleep(10);
+				continue;
+			}
 
 			/*
 			 * If the drive has indicated to us that it

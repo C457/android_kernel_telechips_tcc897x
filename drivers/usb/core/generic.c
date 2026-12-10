@@ -50,9 +50,40 @@ int usb_choose_configuration(struct usb_device *udev)
 	if (usb_device_is_owned(udev))
 		return 0;
 
+	int fHasAudioClass = 0; 
+	int fHasHidClass = 0; 
+
 	best = NULL;
 	c = udev->config;
 	num_configs = udev->descriptor.bNumConfigurations;
+
+#if 1	// for apple device
+	if(udev->descriptor.idVendor == 0x5ac){
+		//if you want to attached mass storage use the code below (like ipod_shuffle...)
+		//this code for the apple deviecs support mass storage only.
+		for (i = 0; i < num_configs; (i++)) {
+			int j;
+			for(j = 0; j < c[i].desc.bNumInterfaces;j++){
+				const struct usb_host_interface *desc1 = &c[i].intf_cache[j]->altsetting->desc;
+				if(desc1->desc.bInterfaceClass == USB_CLASS_AUDIO)
+					fHasAudioClass = 1;
+				if(desc1->desc.bInterfaceClass == USB_CLASS_HID)
+					fHasHidClass = 1;
+			}
+		}
+		if ((fHasAudioClass == 1) || (fHasHidClass == 1))
+		{
+			//skip set configuration step for time-saving carplay connection.
+			printk("[%s]AUDIO/HID support\n", __func__);
+			return -1;
+		}
+		else
+		{
+			printk("[%s]MASS STORAGE support\n", __func__);
+		}
+	}
+#endif
+
 	for (i = 0; i < num_configs; (i++, c++)) {
 		struct usb_interface_descriptor	*desc = NULL;
 

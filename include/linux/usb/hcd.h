@@ -23,8 +23,11 @@
 
 #include <linux/rwsem.h>
 #include <linux/interrupt.h>
-
-#define MAX_TOPO_LEVEL		6
+#if defined(CONFIG_EXHUB)
+#define MAX_TOPO_LEVEL		2
+#else
+#define MAX_TOPO_LEVEL		1
+#endif
 
 /* This file contains declarations of usbcore internals that are mostly
  * used or exposed by Host Controller Drivers.
@@ -706,5 +709,9 @@ extern struct rw_semaphore ehci_cf_port_reset_rwsem;
 extern unsigned long usb_hcds_loaded;
 
 #endif /* __KERNEL__ */
+/* Host product descriptor for TCC */
+#define EHCI_PRODUCT_DESC       "Telechips EHCI HS"
+#define OHCI_PRODUCT_DESC       "Telechips OHCI HS"
+#define XHCI_PRODUCT_DESC       "Telechips XHCI HS"
 
 #endif /* __USB_CORE_HCD_H */

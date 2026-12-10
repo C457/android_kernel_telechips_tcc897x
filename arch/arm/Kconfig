@@ -275,6 +275,7 @@ config PHYS_OFFSET
 	default 0x10000000 if ARCH_OMAP1 || ARCH_RPC
 	default 0x20000000 if ARCH_S5PV210
 	default 0x70000000 if REALVIEW_HIGH_PHYS_OFFSET
+	default 0x80000000 if ARCH_TCC
 	default 0xc0000000 if EP93XX_SDCE0_PHYS_OFFSET || ARCH_SA1100
 	default 0xd0000000 if EP93XX_SDCE1_PHYS_OFFSET
 	default 0xe0000000 if EP93XX_SDCE2_PHYS_OFFSET
@@ -800,6 +801,20 @@ config ARCH_OMAP1
 	help
 	  Support for older TI OMAP1 (omap7xx, omap15xx or omap16xx)
 
+config ARCH_TCC
+	bool "Telechips TCC-based" 
+	select ARCH_HAS_CPUFREQ
+	select ARCH_REQUIRE_GPIOLIB
+	select CLKSRC_MMIO
+	select GENERIC_CLOCKEVENTS
+	select GENERIC_GPIO
+	select PINCTRL
+	select HAVE_CLK
+	select NEED_MACH_IO_H
+	select NEED_MACH_GPIO_H
+	help
+	  support for Telechips TCC based systems.
+
 endchoice
 
 menu "Multiple platform selection"
@@ -971,6 +986,9 @@ source "arch/arm/mach-shmobile/Kconfig"
 source "arch/arm/mach-sunxi/Kconfig"
 
 source "arch/arm/mach-prima2/Kconfig"
+
+source "arch/arm/mach-tcc897x/Kconfig"
+source "arch/arm/plat-tcc/Kconfig"
 
 source "arch/arm/mach-tegra/Kconfig"
 

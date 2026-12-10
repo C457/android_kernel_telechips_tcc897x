@@ -908,6 +908,13 @@ choice
 		  This option selects UART0 on VIA/Wondermedia System-on-a-chip
 		  devices, including VT8500, WM8505, WM8650 and WM8850.
 
+	config DEBUG_TCC_UART0
+		bool "Kernel low-level debugging messages via TCC UART0"
+		depends on ARCH_TCC
+                help
+		  Say Y here if you want kernel low-level debugging support
+		  on Telechips TCC based platforms on the UART0.
+
 	config DEBUG_LL_UART_NONE
 		bool "No low-level debugging UART"
 		depends on !ARCH_MULTIPLATFORM

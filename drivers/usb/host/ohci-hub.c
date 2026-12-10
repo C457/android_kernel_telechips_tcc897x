@@ -49,6 +49,9 @@ __acquires(ohci->lock)
 {
 	int			status = 0;
 
+	if(ohci->flags & OHCI_QUIRK_TCC_SUSPEND)
+		return 0;
+
 	ohci->hc_control = ohci_readl (ohci, &ohci->regs->control);
 	switch (ohci->hc_control & OHCI_CTRL_HCFS) {
 	case OHCI_USB_RESUME:
@@ -153,6 +156,9 @@ __acquires(ohci->lock)
 	u32			temp, enables;
 	int			status = -EINPROGRESS;
 	int			autostopped = ohci->autostop;
+
+	if(ohci->flags & OHCI_QUIRK_TCC_SUSPEND)
+		return 0;
 
 	ohci->autostop = 0;
 	ohci->hc_control = ohci_readl (ohci, &ohci->regs->control);

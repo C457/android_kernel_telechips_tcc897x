@@ -37,4 +37,24 @@
 #endif
 
 #include <uapi/sound/asound.h>
+
+/** 
+* @author sjpark@cleinsoft
+* @date 2014/05/20
+* Support PCM & IIS IF switching
+**/
+#if defined(CONFIG_DAUDIO)
+#define SNDRV_PCM_HW_PARAM_EFLAG0 0 /* use reserved area index 0 to pass the extra flags */
+#if defined(CONFIG_SND_SOC_DAUDIO_SUPPORT_PCMIF)
+	#define SNDRV_PCM_MODE_PCMIF (1<<0) /* pcm mode or iis mode */
+#endif
+#if defined(CONFIG_SND_SOC_DAUDIO_CLOCK_ROLE_SWITCHING)
+	#define SNDRV_PCM_MODE_SLAVE (1<<1) /* master or slave mode */
+#endif
+#endif
+
+#if defined(CONFIG_SND_SOC_TCC_CDIF)
+    #define SNDRV_PCM_MODE_CDIF (1<<2) /* cdif mode */
+#endif
+
 #endif /* __SOUND_ASOUND_H */

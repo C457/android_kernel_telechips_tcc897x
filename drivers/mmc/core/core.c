@@ -1599,6 +1599,34 @@ void mmc_set_driver_type(struct mmc_host *host, unsigned int drv_type)
 	mmc_host_clk_release(host);
 }
 
+int mmc_select_drive_strength(struct mmc_card *card, unsigned int max_dtr,
+		int card_drv_type)
+{
+	struct mmc_host *host = card->host;
+	int host_drv_type = SD_DRIVER_TYPE_B;
+
+	if (!host->ops->select_drive_strength)
+		return 0;
+
+	/* Use SD definition of driver strength for hosts */
+	if (host->caps & MMC_CAP_DRIVER_TYPE_A)
+		host_drv_type |= SD_DRIVER_TYPE_A;
+
+	if (host->caps & MMC_CAP_DRIVER_TYPE_C)
+		host_drv_type |= SD_DRIVER_TYPE_C;
+
+	if (host->caps & MMC_CAP_DRIVER_TYPE_D)
+		host_drv_type |= SD_DRIVER_TYPE_D;
+
+	/*
+	 * The drive strength that the hardware can support
+	 * depends on the board design.  Pass the appropriate
+	 * information and let the hardware specific code
+	 * return what is possible given the options
+	 */
+	return host->ops->select_drive_strength(max_dtr, host_drv_type, card_drv_type);
+}
+
 /*
  * Apply power to the MMC stack.  This is a two-stage process.
  * First, we enable power to the card without the clock running.
@@ -1631,10 +1659,12 @@ void mmc_power_up(struct mmc_host *host, u32 ocr)
 	/* Try to set signal voltage to 3.3V but fall back to 1.8v or 1.2v */
 	if (__mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_330) == 0)
 		dev_dbg(mmc_dev(host), "Initial signal voltage of 3.3v\n");
+	/*
 	else if (__mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_180) == 0)
 		dev_dbg(mmc_dev(host), "Initial signal voltage of 1.8v\n");
 	else if (__mmc_set_signal_voltage(host, MMC_SIGNAL_VOLTAGE_120) == 0)
 		dev_dbg(mmc_dev(host), "Initial signal voltage of 1.2v\n");
+		*/
 
 	/*
 	 * This delay should be sufficient to allow the power supply
@@ -1867,7 +1897,7 @@ void mmc_init_erase(struct mmc_card *card)
 }
 
 static unsigned int mmc_mmc_erase_timeout(struct mmc_card *card,
-					  unsigned int arg, unsigned int qty)
+			unsigned int arg, unsigned int qty)
 {
 	unsigned int erase_timeout;
 
@@ -2420,21 +2450,44 @@ static int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq)
 	 * sdio_reset sends CMD52 to reset card.  Since we do not know
 	 * if the card is being re-initialized, just send it.  CMD52
 	 * should be ignored by SD/eMMC cards.
+     * Skip it if we already know that we do not support SDIO commands
 	 */
-	sdio_reset(host);
+//	sdio_reset(host);
+	if (!(host->caps2 & MMC_CAP2_NO_SDIO))
+		sdio_reset(host);
+
+
 	mmc_go_idle(host);
 
-	mmc_send_if_cond(host, host->ocr_avail);
+//	mmc_send_if_cond(host, host->ocr_avail);
+	if (!(host->caps2 & MMC_CAP2_NO_SD))
+		mmc_send_if_cond(host, host->ocr_avail);
 
 	/* Order's important: probe SDIO, then SD, then MMC */
-	if (!mmc_attach_sdio(host))
-		return 0;
-	if (!mmc_attach_sd(host))
-		return 0;
-	if (!mmc_attach_mmc(host))
-		return 0;
+//	if (!mmc_attach_sdio(host))
+//		return 0;
+	if (!(host->caps2 & MMC_CAP2_NO_SDIO))
+		if (!mmc_attach_sdio(host))
+			return 0;
 
-	mmc_power_off(host);
+//	if (!mmc_attach_sd(host))
+//		return 0;
+	if (!(host->caps2 & MMC_CAP2_NO_SD))
+		if (!mmc_attach_sd(host))
+			return 0;
+
+//	if (!mmc_attach_mmc(host))
+//		return 0;
+	if (!(host->caps2 & MMC_CAP2_NO_MMC))
+		if (!mmc_attach_mmc(host))
+			return 0;
+
+    // host->index = 2, SD Card
+    if((host->index != 2) || (freq == 100000))
+    {
+        mmc_power_off(host);
+    }
+
 	return -EIO;
 }
 
@@ -2555,12 +2608,16 @@ void mmc_rescan(struct work_struct *work)
 	 */
 	mmc_bus_put(host);
 
-	if (!(host->caps & MMC_CAP_NONREMOVABLE) && host->ops->get_cd &&
-			host->ops->get_cd(host) == 0) {
-		mmc_claim_host(host);
-		mmc_power_off(host);
-		mmc_release_host(host);
-		goto out;
+	//if (!(host->caps & MMC_CAP_NONREMOVABLE) && host->ops->get_cd &&
+			//host->ops->get_cd(host) == 0) {
+	if (host->caps & MMC_CAP_NEEDS_POLL)
+	{
+		if (host->ops->get_cd && host->ops->get_cd(host) == 0) {
+			mmc_claim_host(host);
+			mmc_power_off(host);
+			mmc_release_host(host);
+			goto out;
+		}
 	}
 
 	mmc_claim_host(host);
@@ -2586,7 +2643,7 @@ void mmc_start_host(struct mmc_host *host)
 		mmc_power_off(host);
 	else
 		mmc_power_up(host, host->ocr_avail);
-	mmc_gpiod_request_cd_irq(host);
+	//mmc_gpiod_request_cd_irq(host); // This function is called by the mmc_of_parse() function.
 	_mmc_detect_change(host, 0, false);
 }
 
@@ -2753,7 +2810,11 @@ int mmc_pm_notify(struct notifier_block *notify_block,
 		spin_lock_irqsave(&host->lock, flags);
 		host->rescan_disable = 0;
 		spin_unlock_irqrestore(&host->lock, flags);
-		_mmc_detect_change(host, 0, false);
+		/* If there is a non-removable card registered, only scan once */
+		if ((host->caps & MMC_CAP_NONREMOVABLE) && host->rescan_entered)
+			printk("%s: mode:%lu, index:%d is non-removable card\n", __func__, mode, host->index);
+		else
+			_mmc_detect_change(host, 0, false);
 
 	}
 

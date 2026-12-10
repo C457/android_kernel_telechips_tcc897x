@@ -104,6 +104,9 @@ struct uart_icount {
 	__u32	rng;
 	__u32	dcd;
 	__u32	rx;
+#if defined(CONFIG_UART_DEBUG_BUS_SYSFS)
+	__u32	rx_count;
+#endif
 	__u32	tx;
 	__u32	frame;
 	__u32	overrun;

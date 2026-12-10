@@ -87,6 +87,13 @@ config DA9055_WATCHDOG
 	  This driver can also be built as a module.  If so, the module
 	  will be called da9055_wdt.
 
+config TCC_WATCHDOG
+	tristate "TCC Watchdog"
+	depends on ARCH_TCC
+	help
+	  Watchdog timer block in the Telechips SoCs. This will reboot
+	  the system when the timer expires with the watchdog enabled.
+
 config DA9063_WATCHDOG
 	tristate "Dialog DA9063 Watchdog"
 	depends on MFD_DA9063

@@ -176,4 +176,14 @@
 #define BLOCK_EXT_MAJOR		259
 #define SCSI_OSD_MAJOR		260	/* open-osd's OSD scsi device */
 
+/* D-Audio */
+#define DAUDIO_IE_MAJOR			226
+#ifdef CONFIG_SND_SOC_TCC_CDIF
+#define TCC_CDROM_MAJOR		212	/* for AVN CDROM Telechips inc. */
+#endif
+
+#ifdef CONFIG_DAUDIO_INFO
+#define DAUDIO_INFO_MAJOR		231
+#endif
+//#define DAUDIO_ENG_MAJOR	    232
 #endif

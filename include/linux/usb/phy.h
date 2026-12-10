@@ -72,6 +72,7 @@ struct usb_phy_io_ops {
 };
 
 struct usb_phy {
+	void __iomem		*base;
 	struct device		*dev;
 	const char		*label;
 	unsigned int		 flags;
@@ -123,6 +124,17 @@ struct usb_phy {
 			enum usb_device_speed speed);
 	int	(*notify_disconnect)(struct usb_phy *x,
 			enum usb_device_speed speed);
+
+	/* control iso top */
+	int	(*set_phy_isol)(struct usb_phy *x, int on);
+
+	/* enable/disable phy status */
+	int (*set_phy_state)(struct usb_phy	*phy, int state);
+#if defined (CONFIG_DYNAMIC_DC_LEVEL_ADJUSTMENT)
+	/* USB HS DC voltage level adjustment function */
+	int (*get_dc_voltage_level)(struct usb_phy *phy);
+	int (*set_dc_voltage_level)(struct usb_phy *phy, unsigned int level);
+#endif
 };
 
 /**
