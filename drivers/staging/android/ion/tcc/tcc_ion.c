@@ -26,125 +26,136 @@ Suite 330, Boston, MA 02111-1307 USA
 #include "../ion_priv.h"
 #include <soc/tcc/pmap.h>
 
-struct ion_device *idev;
-struct ion_mapper *tcc_user_mapper;
-int num_heaps;
-struct ion_heap **heaps;
+struct tcc_ion_device {
+	struct ion_device *idev;
+	unsigned int nr;
+	struct ion_heap *heaps[];
+};
 
 static struct ion_platform_data *tcc_ion_parse_dt(struct platform_device *pdev)
 {
 	struct device_node *node = pdev->dev.of_node;
 	struct device_node *child;
 	struct ion_platform_data *pdata;
-	int index = 0;
-	u32 val;
 	int ret;
 
-	num_heaps = 0;
-	for_each_child_of_node(node, child)
-		++num_heaps;
-
-	pdata = devm_kzalloc(&pdev->dev, sizeof(struct ion_platform_data),
-			     GFP_KERNEL);
+	pdata = devm_kzalloc(&pdev->dev, sizeof(*pdata), GFP_KERNEL);
 	if (!pdata)
 		return ERR_PTR(-ENOMEM);
 
-	pdata->heaps = devm_kzalloc(&pdev->dev,
-			num_heaps * sizeof(struct ion_platform_heap),
-			GFP_KERNEL);
+	pdata->heaps = devm_kcalloc(&pdev->dev, of_get_child_count(node),
+				    sizeof(*pdata->heaps), GFP_KERNEL);
 	if (!pdata->heaps)
 		return ERR_PTR(-ENOMEM);
- 
+
 	for_each_child_of_node(node, child) {
-		struct ion_platform_heap *heap = &pdata->heaps[index];
+		struct ion_platform_heap *heap = &pdata->heaps[pdata->nr];
+		u32 type;
 
-		ret = of_property_read_u32(child, "reg", &val);
-		if (ret) {
-			return ERR_PTR(ret);
+		ret = of_property_read_u32(child, "reg", &type);
+		if (ret)
+			goto put_child;
+
+		heap->id = pdata->nr;
+		heap->type = type;
+		ret = of_property_read_string(child, "telechips,ion-heap-name",
+					      &heap->name);
+		if (ret)
+			goto put_child;
+
+		if (heap->type == ION_HEAP_TYPE_CARVEOUT) {
+			pmap_t reserved;
+
+			if (!pmap_get_info("ump_reserved", &reserved) ||
+			    !reserved.size) {
+				ret = -ENODEV;
+				goto put_child;
+			}
+			heap->base = reserved.base;
+			heap->size = reserved.size;
 		}
-		heap->id = index;
-		heap->type = val;
-
-		ret = of_property_read_string(child,
-				"telechips,ion-heap-name", &heap->name);
-
-		if(heap->type == ION_HEAP_TYPE_CARVEOUT)
-		{
-			pmap_t pmap_ump_reserved;
-			pmap_get_info("ump_reserved", &pmap_ump_reserved);
-
-			heap->base = pmap_ump_reserved.base;
-			heap->size = pmap_ump_reserved.size;
-			printk("base:0x%x\n", heap->base);
-	 	}
-
-		++index;
+		pdata->nr++;
 	}
-
-
-
-	pdata->nr = num_heaps;
-
 	return pdata;
+
+put_child:
+	of_node_put(child);
+	return ERR_PTR(ret);
 }
 
-int tcc_ion_probe(struct platform_device *pdev)
+static void tcc_ion_destroy_heaps(struct tcc_ion_device *tcc)
 {
-	struct ion_platform_data *pdata;
-	int err = 0;
-	int i;
+	while (tcc->nr)
+		ion_heap_destroy(tcc->heaps[--tcc->nr]);
+}
+
+static int tcc_ion_probe(struct platform_device *pdev)
+{
+	struct ion_platform_data *pdata = dev_get_platdata(&pdev->dev);
+	struct tcc_ion_device *tcc;
+	int i, err;
 
 	if (pdev->dev.of_node) {
 		pdata = tcc_ion_parse_dt(pdev);
-		if (IS_ERR(pdata)) {
-			err = PTR_ERR(pdata);
-			goto out;
+		if (IS_ERR(pdata))
+			return PTR_ERR(pdata);
+	}
+	if (!pdata || !pdata->heaps || pdata->nr <= 0 ||
+	    pdata->nr > ION_NUM_HEAP_IDS)
+		return -EINVAL;
+
+	tcc = devm_kzalloc(&pdev->dev, sizeof(*tcc) +
+			   pdata->nr * sizeof(*tcc->heaps), GFP_KERNEL);
+	if (!tcc)
+		return -ENOMEM;
+
+	/* Build all heaps before publishing any of them to ION. */
+	for (i = 0; i < pdata->nr; i++) {
+		struct ion_platform_heap *data = &pdata->heaps[i];
+		struct ion_heap *heap;
+
+		/* Legacy DTs include the disabled system-contiguous heap.
+		 * Keep the original IDs: userspace selects carveout by bit 2.
+		 */
+		if (data->type == ION_HEAP_TYPE_SYSTEM_CONTIG) {
+			dev_info(&pdev->dev, "skipping disabled heap %s\n",
+				 data->name);
+			continue;
 		}
-	} else {
-		pdata = pdev->dev.platform_data;
-	}
 
-	num_heaps = pdata->nr;
-
-	heaps = kzalloc(sizeof(struct ion_heap *) * pdata->nr, GFP_KERNEL);
-
-	idev = ion_device_create(NULL);
-	if (IS_ERR_OR_NULL(idev)) {
-		kfree(heaps);
-		return PTR_ERR(idev);
-	}
-
-	/* create the heaps as specified in the board file */
-	for (i = 0; i < num_heaps; i++) {
-		struct ion_platform_heap *heap_data = &pdata->heaps[i];
-		heaps[i] = ion_heap_create(heap_data);
-		if (IS_ERR_OR_NULL(heaps[i])) {
-			err = PTR_ERR(heaps[i]);
-			goto err;
+		heap = ion_heap_create(data);
+		if (IS_ERR_OR_NULL(heap)) {
+			err = heap ? PTR_ERR(heap) : -ENOMEM;
+			goto err_heaps;
 		}
-		ion_device_add_heap(idev, heaps[i]);
+		tcc->heaps[tcc->nr++] = heap;
 	}
-	platform_set_drvdata(pdev, idev);
+	if (!tcc->nr)
+		return -ENODEV;
+
+	tcc->idev = ion_device_create(NULL);
+	if (IS_ERR_OR_NULL(tcc->idev)) {
+		err = tcc->idev ? PTR_ERR(tcc->idev) : -ENOMEM;
+		goto err_heaps;
+	}
+
+	for (i = 0; i < tcc->nr; i++)
+		ion_device_add_heap(tcc->idev, tcc->heaps[i]);
+
+	platform_set_drvdata(pdev, tcc);
 	return 0;
-err:
-	for (i = 0; i < num_heaps; i++) {
-		if (heaps[i])
-			ion_heap_destroy(heaps[i]);
-	}
-	kfree(heaps);
-out:
+
+err_heaps:
+	tcc_ion_destroy_heaps(tcc);
 	return err;
 }
 
-int tcc_ion_remove(struct platform_device *pdev)
+static int tcc_ion_remove(struct platform_device *pdev)
 {
-	struct ion_device *idev = platform_get_drvdata(pdev);
-	int i;
+	struct tcc_ion_device *tcc = platform_get_drvdata(pdev);
 
-	ion_device_destroy(idev);
-	for (i = 0; i < num_heaps; i++)
-		ion_heap_destroy(heaps[i]);
-	kfree(heaps);
+	ion_device_destroy(tcc->idev);
+	tcc_ion_destroy_heaps(tcc);
 	return 0;
 }
 
