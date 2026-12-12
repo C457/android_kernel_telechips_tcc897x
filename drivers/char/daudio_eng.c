@@ -1,6 +1,5 @@
 #include <asm/io.h>
 #include <asm/setup.h>
-#include <linux/earlysuspend.h>
 #include <linux/fs.h>
 #include <linux/major.h>
 #include <linux/platform_device.h>
@@ -24,10 +23,6 @@ static struct class *daudio_eng_class;
 static struct device *daudio_eng_device;
 
 em_setting_info daudio_em_info;
-
-#ifdef CONFIG_HAS_EARLYSUSPEND
-struct early_suspend daudio_eng_early_suspend;
-#endif
 
 #if defined(CONFIG_SND_SOC_FM1288)
 static DEFINE_MUTEX(daudio_eng_lock);
@@ -256,16 +251,6 @@ static struct file_operations daudio_eng_fops =
 	.write			= daudio_eng_write,
 };
 
-static void eng_early_suspend(struct early_suspend *h)
-{
-	__func;
-}
-
-static void eng_late_resume(struct early_suspend *h)
-{
-	__func;
-}
-
 static __init int daudio_eng_init(void)
 {
 	int ret = register_chrdev(DAUDIO_ENG_MAJOR, ENGMODE_CTRL_DEV, &daudio_eng_fops);
@@ -292,13 +277,6 @@ static __init int daudio_eng_init(void)
 		ret = PTR_ERR(daudio_eng_device);
 		goto out_class;
 	}
-
-#ifdef CONFIG_HAS_EARLYSUSPEND
-	daudio_eng_early_suspend.suspend = eng_early_suspend;
-	daudio_eng_early_suspend.resume = eng_late_resume;
-	daudio_eng_early_suspend.level = EARLY_SUSPEND_LEVEL_DISABLE_FB;
-	register_early_suspend(&daudio_eng_early_suspend);
-#endif
 
 	goto out;
 
