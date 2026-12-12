@@ -925,18 +925,9 @@ static struct fsg_module_parameters fsg_mod_data = {
 	.luns = FSG_NUM_LUNS,
 };
 
-static int msg_thread_exits(struct fsg_common *common)
-{
-	return 0;
-}
-
 static int mass_storage_function_init(struct android_usb_function *f,
 					struct usb_composite_dev *cdev)
 {
-
-	static const struct fsg_operations fsg_ops = {
-		.thread_exits = msg_thread_exits,
-	};
 	struct mass_storage_function_config *mass_config;
 	struct usb_function_instance *fi;
 	struct usb_function *func;
@@ -954,7 +945,7 @@ static int mass_storage_function_init(struct android_usb_function *f,
 	fi = usb_get_function_instance("mass_storage");
 	if (IS_ERR(fi)) {
 		status = PTR_ERR(fi);
-		goto fail;
+		goto fail_alloc;
 	}
 
 	fsg_config_from_params(&config, &fsg_mod_data, CONFIG_USB_GADGET_STORAGE_NUM_BUFFERS);
@@ -969,7 +960,6 @@ static int mass_storage_function_init(struct android_usb_function *f,
 	if (status)
 		goto fail_set_nluns;
 
-	fsg_common_set_ops(opts->common, &fsg_ops);
 	for (i = 0; i < config.nluns; i++) {
 		config.luns[i].removable = true;
 	}
@@ -988,10 +978,6 @@ static int mass_storage_function_init(struct android_usb_function *f,
 		goto fail_get_function;
 	}
 
-	status = fsg_common_run_thread(opts->common);
-	if (status)
-		goto fail_get_function;
-
 	mass_config->f_ms[0] = func;
 	mass_config->f_ms_inst[0] = fi;
 	mass_config->instances = 1;
@@ -1002,7 +988,6 @@ static int mass_storage_function_init(struct android_usb_function *f,
 	return 0;
 
 fail_get_function:
-	usb_put_function(func);
 	fsg_common_remove_luns(opts->common);
 fail_set_cdev:
 	fsg_common_free_luns(opts->common);
@@ -1010,6 +995,9 @@ fail_set_nluns:
 	fsg_common_free_buffers(opts->common);
 fail:
 	usb_put_function_instance(fi);
+fail_alloc:
+	kfree(mass_config);
+	f->config = NULL;
 
 	pr_err("android gadget: fail to init mass stroage function\n");
 
