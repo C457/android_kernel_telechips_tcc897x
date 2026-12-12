@@ -363,7 +363,6 @@
 		*/
 		/* DAUDIO END */
 
-		tcc-kpanic;
 		tcc-clock-control;
 
 		no-sdio;
@@ -413,7 +412,6 @@
 		*/
 		/* DAUDIO END */
 
-		//tcc-kpanic;
 
 		/* tcc-clock-control; */
 		no-sdio;

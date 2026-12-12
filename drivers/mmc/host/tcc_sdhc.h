@@ -371,9 +371,6 @@ struct tcc_mmc_host {
 	bool is_in_tuning_mode;
 
 	struct tcc_mmc_hw_specific tcc_hw;
-#if defined(CONFIG_ENABLE_TCC_MMC_KPANIC)
-	bool is_kpanic_card;
-#endif
 	bool is_clock_control;
 };
 
