@@ -60,3 +60,17 @@ config DAUDIO_BSP_CLEINSOFT_VERSION
 
 config LK_DEBUG_LOG_BUF
 	bool "CONFIG_LK_DEBUG_LOG_BUF"
+
+config TCC_EARLY_PANIC_DISPLAY
+	bool "Show early boot failures on the Telechips logo display"
+	depends on ARCH_TCC897X && PLATFORM_AVN && PMAP_TCC897X
+	depends on DAUDIO_KK && LCD_HDMI1920X720 && KALLSYMS && STACKTRACE_SUPPORT
+	select STACKTRACE
+	select FONT_SUPPORT
+	select FONT_8x16
+	help
+	  Display initcall progress, ARM oops registers, stack frames and
+	  panic messages on the 1920x720 LK splash buffer until init starts.
+	  Requires the reserved fb_wmixer region used by the D-Audio board.
+	  This exposes kernel addresses on the display and is intended for
+	  debugging. No log is written to storage.

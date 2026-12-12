@@ -31,6 +31,7 @@
 #include <linux/vmalloc.h>
 #include <linux/kernel_stat.h>
 #include <linux/start_kernel.h>
+#include <linux/tcc_early_panic.h>
 #include <linux/security.h>
 #include <linux/smp.h>
 #include <linux/profile.h>
@@ -856,8 +857,11 @@ static void __init do_initcall_level(int level)
 		   level, level,
 		   &repair_env_string);
 
-	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++)
+	for (fn = initcall_levels[level]; fn < initcall_levels[level+1]; fn++) {
+		tcc_boot_stage("initcall", fn - __initcall_start, *fn);
 		do_one_initcall(*fn);
+	}
+	tcc_boot_stage("finished level", level, NULL);
 }
 
 static void __init do_initcalls(void)
@@ -909,10 +913,16 @@ void __init load_default_modules(void)
 
 static int run_init_process(const char *init_filename)
 {
+	int ret;
+
+	tcc_boot_stage(init_filename, 0, NULL);
 	argv_init[0] = init_filename;
-	return do_execve(getname_kernel(init_filename),
+	ret = do_execve(getname_kernel(init_filename),
 		(const char __user *const __user *)argv_init,
 		(const char __user *const __user *)envp_init);
+	if (!ret)
+		tcc_early_display_stop();
+	return ret;
 }
 
 static int try_to_run_init_process(const char *init_filename)
@@ -957,7 +967,9 @@ static int __ref kernel_init(void *unused)
 {
 	int ret;
 
+	tcc_early_display_start();
 	kernel_init_freeable();
+	tcc_boot_stage("free init memory", 0, NULL);
 	/* need to finish all async __init code before freeing the memory */
 	async_synchronize_full();
 	free_initmem();
@@ -1027,7 +1039,9 @@ static noinline void __init kernel_init_freeable(void)
 	smp_init();
 	sched_init_smp();
 
+	tcc_boot_stage("basic setup", 0, NULL);
 	do_basic_setup();
+	tcc_boot_stage("console and rootfs", 0, NULL);
 
 	/* Open the /dev/console on the rootfs, this should never fail */
 	if (sys_open((const char __user *) "/dev/console", O_RDWR, 0) < 0)
