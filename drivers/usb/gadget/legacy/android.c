@@ -318,7 +318,7 @@ struct functionfs_config {
 int functionfs_ready_callback(struct ffs_data *ffs);
 void functionfs_closed_callback(struct ffs_data *ffs);
 void *functionfs_acquire_dev(struct ffs_dev *dev);
-void functionfs_release_dev(struct ffs_data *ffs_data);
+void functionfs_release_dev(struct ffs_dev *dev);
 
 static int ffs_function_init(struct android_usb_function *f,
 			     struct usb_composite_dev *cdev)
@@ -512,7 +512,7 @@ void *functionfs_acquire_dev(struct ffs_dev *dev)
 	return 0;
 }
 
-void functionfs_release_dev(struct ffs_data *ffs_data)
+void functionfs_release_dev(struct ffs_dev *dev)
 {
 }
 
