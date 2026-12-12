@@ -1,7 +1,6 @@
 #include <linux/module.h>
 
 #include <asm/io.h>
-#include <linux/earlysuspend.h>
 #include <linux/fs.h>
 #include <linux/major.h>
 #include <linux/platform_device.h>
@@ -153,8 +152,6 @@ static ie_setting_info ie_info;
 static struct class *daudio_ie_class;
 static struct device *pdev;
 static struct mutex ie_lock;
-
-struct early_suspend daudio_ie_early_suspend;
 
 static int init_ie_settings(void);
 static int daudio_set_settings(int mode, unsigned char level);
@@ -577,20 +574,6 @@ static struct file_operations daudio_ie_fops =
     .release        = daudio_ie_release,
 };
 
-static void ie_early_suspend(struct early_suspend *h)
-{
-    //CLOG(CLL_TRACE, "%s\n", __func__);
-}
-
-static void ie_late_resume(struct early_suspend *h)
-{
-    char level;
-
-    //CLOG(CLL_TRACE, "%s\n", __func__);
-    // Restore ie_setting_info.
-    daudio_get_ie(GET_BRIGHTNESS, &level);
-}
-
 static void print_setting_value(void)
 {
     int i = 0, max = 0;
@@ -752,13 +735,6 @@ static __init int daudio_ie_init(void)
         CLOG(CLL_ERROR, "failed to create daudio image enhancement clog: %d\n", ret);
         goto fail_device_create_clog_file;
     }
-
-#ifdef CONFIG_HAS_EARLYSUSPEND
-    daudio_ie_early_suspend.suspend = ie_early_suspend;
-    daudio_ie_early_suspend.resume = ie_late_resume;
-    daudio_ie_early_suspend.level = EARLY_SUSPEND_LEVEL_DISABLE_FB;
-    register_early_suspend(&daudio_ie_early_suspend);
-#endif
 
     mutex_init(&ie_lock);
     goto out;
