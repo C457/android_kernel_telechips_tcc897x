@@ -32,7 +32,7 @@
 #endif
 
 #include <linux/semaphore.h>
-#ifdef CONFIG_DAUDIO_KK
+#ifdef CONFIG_HAS_EARLYSUSPEND
 #include <linux/earlysuspend.h>
 #endif
 #include <linux/wakelock.h>
