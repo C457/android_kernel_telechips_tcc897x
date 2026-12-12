@@ -69,10 +69,6 @@
 //#include <mach/iomap.h>
 #include "tcc_sdhc.h"
 
-#if defined(CONFIG_ENABLE_TCC_MMC_KPANIC)
-#include <linux/mmc/tcc_kpanic.h>
-#endif
-
 #include <mach/daudio_info.h>
 
 #define WIFI_POLLING -9999
@@ -2163,15 +2159,6 @@ static int tcc_mmc_parse_dt(struct tcc_mmc_host *host, struct device_node *np)
 	if (of_find_property(np, "cap2-no-sleep-cmd", &len))
 		host->mmc->caps2 |= MMC_CAP2_NO_SLEEP_CMD;
 	*/
-
-#if defined(CONFIG_ENABLE_TCC_MMC_KPANIC)
-	if (of_find_property(np, "tcc-kpanic", NULL)) {
-		host->is_kpanic_card = true;
-		init_tcc_mmc_kpanic();
-	} else {
-		host->is_kpanic_card = false;
-	}
-#endif
 
 	if (of_find_property(np, "tcc-clock-control", NULL))
 		host->is_clock_control = true;
