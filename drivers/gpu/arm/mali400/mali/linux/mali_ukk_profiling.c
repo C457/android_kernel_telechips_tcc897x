@@ -126,9 +126,14 @@ int profiling_control_set_wrapper(struct mali_session_data *session_data, _mali_
 		return -EINVAL;
 
 	if (0 !=  kargs.control_packet_size) {
+		u64 control, response;
 
 		if (0 == kargs.response_packet_size)
 			return -EINVAL;
+
+		if (get_user(control, &uargs->control_packet_data) ||
+		    get_user(response, &uargs->response_packet_data))
+			return -EFAULT;
 
 		kernel_control_data = _mali_osk_calloc(1, kargs.control_packet_size);
 		if (NULL == kernel_control_data) {
@@ -144,7 +149,9 @@ int profiling_control_set_wrapper(struct mali_session_data *session_data, _mali_
 		kargs.control_packet_data = (uintptr_t)kernel_control_data;
 		kargs.response_packet_data = (uintptr_t)kernel_response_data;
 
-		if (0 != copy_from_user((void *)(uintptr_t)kernel_control_data, (void *)(uintptr_t)uargs->control_packet_data, kargs.control_packet_size)) {
+		if (copy_from_user(kernel_control_data,
+				   (void __user *)(uintptr_t)control,
+				   kargs.control_packet_size)) {
 			_mali_osk_free(kernel_control_data);
 			_mali_osk_free(kernel_response_data);
 			return -EFAULT;
@@ -157,7 +164,9 @@ int profiling_control_set_wrapper(struct mali_session_data *session_data, _mali_
 			return map_errcode(err);
 		}
 
-		if (0 != kargs.response_packet_size && 0 != copy_to_user(((void *)(uintptr_t)uargs->response_packet_data), ((void *)(uintptr_t)kargs.response_packet_data), kargs.response_packet_size)) {
+		if (kargs.response_packet_size &&
+		    copy_to_user((void __user *)(uintptr_t)response,
+				 kernel_response_data, kargs.response_packet_size)) {
 			_mali_osk_free(kernel_control_data);
 			_mali_osk_free(kernel_response_data);
 			return -EFAULT;
