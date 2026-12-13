@@ -388,6 +388,8 @@ static struct console pstore_console = {
 
 static void pstore_register_console(void)
 {
+	if (IS_ENABLED(CONFIG_PSTORE_CONSOLE_IGNORE_LOGLEVEL))
+		pstore_console.flags |= CON_IGNORE_LOGLEVEL;
 	register_console(&pstore_console);
 }
 #else

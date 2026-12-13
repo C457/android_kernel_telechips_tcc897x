@@ -21,6 +21,13 @@ config PSTORE_CONSOLE
 	  When the option is enabled, pstore will log all kernel
 	  messages, even if no oops or panic happened.
 
+config PSTORE_CONSOLE_IGNORE_LOGLEVEL
+	bool
+	depends on PSTORE_CONSOLE
+	help
+	  Keep the full pstore console log on platforms that silence their
+	  serial console by lowering the global console log level.
+
 config PSTORE_PMSG
 	bool "Log user space messages"
 	depends on PSTORE

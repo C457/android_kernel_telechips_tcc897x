@@ -36,6 +36,8 @@
 #include <linux/pstore_ram.h>
 
 #define RAMOOPS_KERNMSG_HDR "===="
+/* Room for 64-bit seconds, microseconds, the format tag and newline. */
+#define RAMOOPS_KERNMSG_HDR_MAX 40
 #define MIN_MEM_SIZE 4096UL
 
 static ulong record_size = MIN_MEM_SIZE;
@@ -149,25 +151,38 @@ ramoops_get_next_prz(struct persistent_ram_zone *przs[], uint *c, uint max,
 	return prz;
 }
 
-static void ramoops_read_kmsg_hdr(char *buffer, struct timespec *time,
-				  bool *compressed)
+static size_t ramoops_read_kmsg_hdr(const char *buffer, size_t size,
+				    struct timespec *time, bool *compressed)
 {
-	char data_type;
+	char header[RAMOOPS_KERNMSG_HDR_MAX];
+	const char *newline;
+	unsigned long sec, usec;
+	size_t len;
+	int pos = 0;
 
-	if (sscanf(buffer, RAMOOPS_KERNMSG_HDR "%lu.%lu-%c\n",
-			&time->tv_sec, &time->tv_nsec, &data_type) == 3) {
-		if (data_type == 'C')
-			*compressed = true;
-		else
-			*compressed = false;
-	} else if (sscanf(buffer, RAMOOPS_KERNMSG_HDR "%lu.%lu\n",
-			&time->tv_sec, &time->tv_nsec) == 2) {
-			*compressed = false;
-	} else {
-		time->tv_sec = 0;
-		time->tv_nsec = 0;
-		*compressed = false;
+	/* Only scan the first line. The payload can contain arbitrary bytes. */
+	newline = memchr(buffer, '\n', min(size, sizeof(header)));
+	if (!newline || newline + 1 == buffer + size)
+		return 0;
+	len = newline - buffer;
+	memcpy(header, buffer, len);
+	header[len] = '\0';
+
+	if (sscanf(header, RAMOOPS_KERNMSG_HDR "%lu.%lu%n",
+		   &sec, &usec, &pos) != 2 || usec >= USEC_PER_SEC)
+		return 0;
+
+	/* Legacy records end immediately after the timestamp. */
+	if (pos != len) {
+		if (pos + 2 != len || header[pos] != '-' ||
+		    (header[pos + 1] != 'C' && header[pos + 1] != 'D'))
+			return 0;
+		*compressed = header[pos + 1] == 'C';
 	}
+
+	time->tv_sec = sec;
+	time->tv_nsec = usec * NSEC_PER_USEC;
+	return len + 1;
 }
 
 static bool prz_ok(struct persistent_ram_zone *prz)
@@ -182,7 +197,8 @@ static ssize_t ramoops_pstore_read(u64 *id, enum pstore_type_id *type,
 				   struct pstore_info *psi)
 {
 	ssize_t size;
-	ssize_t ecc_notice_size;
+	ssize_t ecc_notice_size = 0;
+	const char *data;
 	struct ramoops_context *cxt = psi->data;
 	struct persistent_ram_zone *prz;
 
@@ -201,18 +217,33 @@ static ssize_t ramoops_pstore_read(u64 *id, enum pstore_type_id *type,
 	if (!prz_ok(prz))
 		return 0;
 
+	data = persistent_ram_old(prz);
 	size = persistent_ram_old_size(prz);
+	time->tv_sec = time->tv_nsec = 0;
+	*compressed = false;
+	if (*type == PSTORE_TYPE_DMESG) {
+		size_t hlen;
 
-	/* ECC correction notice */
-	ecc_notice_size = persistent_ram_ecc_string(prz, NULL, 0);
+		hlen = ramoops_read_kmsg_hdr(data, size, time, compressed);
+		data += hlen;
+		size -= hlen;
+	}
+
+	/* Keep text out of the zlib stream, including the .enc.z fallback. */
+	if (!*compressed)
+		ecc_notice_size = persistent_ram_ecc_string(prz, NULL, 0);
+	else if (prz->corrected_bytes || prz->bad_blocks)
+		pr_info("dmesg-%llu: %d corrected bytes, %d bad blocks\n",
+			*id, prz->corrected_bytes, prz->bad_blocks);
 
 	*buf = kmalloc(size + ecc_notice_size + 1, GFP_KERNEL);
 	if (*buf == NULL)
 		return -ENOMEM;
 
-	memcpy(*buf, persistent_ram_old(prz), size);
-	ramoops_read_kmsg_hdr(*buf, time, compressed);
-	persistent_ram_ecc_string(prz, *buf + size, ecc_notice_size + 1);
+	memcpy(*buf, data, size);
+	if (ecc_notice_size)
+		persistent_ram_ecc_string(prz, *buf + size,
+					  ecc_notice_size + 1);
 
 	return size + ecc_notice_size;
 }
@@ -220,7 +251,7 @@ static ssize_t ramoops_pstore_read(u64 *id, enum pstore_type_id *type,
 static size_t ramoops_write_kmsg_hdr(struct persistent_ram_zone *prz,
 				     bool compressed)
 {
-	char *hdr;
+	char hdr[RAMOOPS_KERNMSG_HDR_MAX];
 	struct timespec timestamp;
 	size_t len;
 
@@ -229,13 +260,11 @@ static size_t ramoops_write_kmsg_hdr(struct persistent_ram_zone *prz,
 		timestamp.tv_sec = 0;
 		timestamp.tv_nsec = 0;
 	}
-	hdr = kasprintf(GFP_ATOMIC, RAMOOPS_KERNMSG_HDR "%lu.%lu-%c\n",
-		(long)timestamp.tv_sec, (long)(timestamp.tv_nsec / 1000),
-		compressed ? 'C' : 'D');
-	WARN_ON_ONCE(!hdr);
-	len = hdr ? strlen(hdr) : 0;
+	len = scnprintf(hdr, sizeof(hdr), RAMOOPS_KERNMSG_HDR "%lu.%lu-%c\n",
+			(unsigned long)timestamp.tv_sec,
+			(unsigned long)timestamp.tv_nsec / NSEC_PER_USEC,
+			compressed ? 'C' : 'D');
 	persistent_ram_write(prz, hdr, len);
-	kfree(hdr);
 
 	return len;
 }
@@ -530,6 +559,19 @@ static int ramoops_probe(struct platform_device *pdev)
 	if (err)
 		goto fail_out;
 
+	/* A compressed record must fit intact after ECC and the timestamp. */
+	if (cxt->max_dump_cnt) {
+		size_t capacity = cxt->przs[0]->buffer_size;
+
+		if (capacity <= RAMOOPS_KERNMSG_HDR_MAX) {
+			err = -EINVAL;
+			goto fail_init_cprz;
+		}
+		cxt->pstore.bufsize = capacity - RAMOOPS_KERNMSG_HDR_MAX;
+	} else if (cxt->console_size) {
+		cxt->pstore.bufsize = 1024; /* LOG_LINE_MAX */
+	}
+
 	err = ramoops_init_prz(dev, cxt, &cxt->cprz, &paddr,
 			       cxt->console_size, 0);
 	if (err)
@@ -545,15 +587,6 @@ static int ramoops_probe(struct platform_device *pdev)
 		goto fail_init_mprz;
 
 	cxt->pstore.data = cxt;
-	/*
-	 * Console can handle any buffer size, so prefer LOG_LINE_MAX. If we
-	 * have to handle dumps, we must have at least record_size buffer. And
-	 * for ftrace, bufsize is irrelevant (if bufsize is 0, buf will be
-	 * ZERO_SIZE_PTR).
-	 */
-	if (cxt->console_size)
-		cxt->pstore.bufsize = 1024; /* LOG_LINE_MAX */
-	cxt->pstore.bufsize = max(cxt->record_size, cxt->pstore.bufsize);
 	cxt->pstore.buf = kmalloc(cxt->pstore.bufsize, GFP_KERNEL);
 	spin_lock_init(&cxt->pstore.buf_lock);
 	if (!cxt->pstore.buf) {

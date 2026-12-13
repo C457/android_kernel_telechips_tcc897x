@@ -17,6 +17,9 @@
 #include <linux/bootmem.h>
 #include <linux/init.h>
 #include <linux/memblock.h>
+#include <linux/platform_device.h>
+#include <linux/pstore_ram.h>
+#include <linux/sizes.h>
 
 #include <asm/tlb.h>
 #include <asm/mach/map.h>
@@ -148,9 +151,63 @@ static void __init tcc_reserve_sdram(void)
 	}
 }
 
+#ifdef CONFIG_TCC_DAUDIO_RAMOOPS
+/*
+ * LK supplies a separate DTB. Keep a fixed address above the boot images
+ * and below both LK's early camera buffers and the kernel's AVN PMAP.
+ */
+#define DAUDIO_RAMOOPS_BASE	0xa2000000
+
+static struct ramoops_platform_data daudio_ramoops __initdata = {
+	.mem_size	= SZ_1M,
+	.record_size	= SZ_128K,
+#ifdef CONFIG_PSTORE_CONSOLE
+	.console_size	= SZ_512K,
+#endif
+	.dump_oops	= 1,
+	.ecc_info.ecc_size = 16,
+};
+
+static void __init daudio_reserve_ramoops(void)
+{
+	phys_addr_t base = DAUDIO_RAMOOPS_BASE;
+	phys_addr_t size = daudio_ramoops.mem_size;
+
+	if (!memblock_is_region_memory(base, size) ||
+	    memblock_is_region_reserved(base, size) ||
+	    memblock_reserve(base, size)) {
+		pr_err("D-Audio: cannot reserve ramoops at %pa\n", &base);
+		return;
+	}
+
+	daudio_ramoops.mem_address = base;
+}
+
+static int __init daudio_register_ramoops(void)
+{
+	struct ramoops_platform_data *data = &daudio_ramoops;
+	struct platform_device *pdev;
+
+	if (!data->mem_address)
+		return 0;
+
+	pdev = platform_device_register_data(NULL, "ramoops",
+					     PLATFORM_DEVID_NONE, data,
+					     sizeof(*data));
+	if (IS_ERR(pdev))
+		pr_err("ramoops: registration failed: %ld\n", PTR_ERR(pdev));
+
+	return PTR_ERR_OR_ZERO(pdev);
+}
+arch_initcall(daudio_register_ramoops);
+#endif
+
 void __init tcc_mem_reserve(void)
 {
 	tcc_reserve_sdram();
+#ifdef CONFIG_TCC_DAUDIO_RAMOOPS
+	daudio_reserve_ramoops();
+#endif
 }
 
 /*

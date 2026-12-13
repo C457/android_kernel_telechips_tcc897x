@@ -61,6 +61,17 @@ config DAUDIO_BSP_CLEINSOFT_VERSION
 config LK_DEBUG_LOG_BUF
 	bool "CONFIG_LK_DEBUG_LOG_BUF"
 
+config TCC_DAUDIO_RAMOOPS
+	def_bool y
+	depends on ARCH_TCC897X && DAUDIOKKWIDE_PLATFORM && PLATFORM_AVN
+	depends on PMAP_TCC897X && !TCC_STB_PMAP_SUPPORT && PSTORE_RAM=y
+	select PSTORE_CONSOLE_IGNORE_LOGLEVEL if PSTORE_CONSOLE
+	help
+	  Reserve 1 MiB outside the AVN multimedia buffers for ramoops.
+	  After a warm reset, read oops and panic records in /sys/fs/pstore.
+	  With PSTORE_CONSOLE enabled, also keep the previous console log
+	  even when the board's debug UART is disabled.
+
 config TCC_EARLY_PANIC_DISPLAY
 	bool "Show early boot failures on the Telechips logo display"
 	depends on ARCH_TCC897X && PLATFORM_AVN && PMAP_TCC897X

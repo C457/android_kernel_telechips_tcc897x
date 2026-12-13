@@ -1411,15 +1411,16 @@ SYSCALL_DEFINE3(syslog, int, type, char __user *, buf, int, len)
 static void call_console_drivers(int level, const char *text, size_t len)
 {
 	struct console *con;
+	bool suppressed = level >= console_loglevel && !ignore_loglevel;
 
 	trace_console_rcuidle(text, len);
 
-	if (level >= console_loglevel && !ignore_loglevel)
-		return;
 	if (!console_drivers)
 		return;
 
 	for_each_console(con) {
+		if (suppressed && !(con->flags & CON_IGNORE_LOGLEVEL))
+			continue;
 		if (exclusive_console && con != exclusive_console)
 			continue;
 		if (!(con->flags & CON_ENABLED))
